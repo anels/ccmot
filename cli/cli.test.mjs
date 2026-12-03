@@ -227,3 +227,21 @@ describe('failure paths', () => {
         expect((await run(['frobnicate'])).code).toBe(3);
     });
 });
+
+describe('summary status counts', () => {
+    it('count a stored Added row past its expiry as Expired, like the app shows it', async () => {
+        await fetch(`${base}/import`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({
+                cardTypes: [], rewards: [],
+                cards: [{ id: 'c-1', name: 'Chase Freedom', issuer: 'Chase', last4: '1234', color: '#4285f4' }],
+                offers: [{ id: 'o-old', merchantName: 'Old', description: 'Gone', category: 'Shopping', expiryDate: '2020-01-01' }],
+                trackedOffers: [{ id: 'tk-old', offerId: 'o-old', cardId: 'c-1', status: 'Added', dateAdded: '2019-12-01T00:00:00.000Z' }],
+            }),
+        });
+
+        const summary = (await run(['summary'])).json();
+        expect(summary.trackedByStatus).toEqual({ Added: 0, Used: 0, Awarded: 0, Expired: 1 });
+    });
+});

@@ -89,6 +89,7 @@ describe('validation', () => {
         ['offers', 'description', null, 'description is required'],
         ['offers', 'expiryDate', '01/31/2030', 'expiryDate must be a date as YYYY-MM-DD'],
         ['offers', 'expiryDate', '2030-02-30', 'expiryDate must be a date as YYYY-MM-DD'],
+        ['offers', 'expiryDate', '2030-01-31Tgarbage', 'expiryDate must be a date as YYYY-MM-DD'],
         ['trackedOffers', 'status', 'used', 'status must be one of Added, Used, Awarded, Expired'],
         ['trackedOffers', 'status', null, 'status must be one of Added, Used, Awarded, Expired'],
         ['cards', 'name', '', 'name is required'],
@@ -305,5 +306,44 @@ describe('import', () => {
         await api.post('/api/import').send({ ...backup(), offers, trackedOffers: [] }).expect(200);
 
         expect((await initialData()).offers).toHaveLength(400);
+    });
+});
+
+describe('an offer past its expiry date', () => {
+    const expiredOffer = { ...offer, id: 'o2', expiryDate: '2020-01-01' };
+    const expiredTracked = { id: 'x2', offerId: 'o2', cardId: 'c1', status: 'Added', dateAdded: '2019-12-01T00:00:00.000Z' };
+    const secondCard = { ...card, id: 'c2', last4: '5678' };
+    const seedExpired = () =>
+        api.post('/api/import').send({
+            ...backup(), cards: [card, secondCard], offers: [offer, expiredOffer], trackedOffers: [tracked, expiredTracked],
+        }).expect(200);
+
+    it('refuses a new tracked offer through POST', async () => {
+        await seedExpired();
+        const { body } = await api.post('/api/tracked-offers').send({
+            id: 'x3', offerId: 'o2', cardId: 'c2', status: 'Added', dateAdded: '2026-01-01T00:00:00.000Z',
+        }).expect(400);
+        expect(body.error).toBe('offers o2: its expiry date 2020-01-01 has passed, it cannot be put on a new card');
+    });
+
+    it('refuses a new card through with-cards and writes nothing', async () => {
+        await seedExpired();
+        const { body } = await api.put('/api/offers/o2/with-cards').send({
+            offer: {}, isNew: false, cardIds: ['c2'], seenRowIds: [],
+        }).expect(400);
+        expect(body.error).toBe('offers o2: its expiry date 2020-01-01 has passed, it cannot be put on a new card');
+        const { trackedOffers } = await initialData();
+        expect(trackedOffers.map(row => row.id).sort()).toEqual(['x1', 'x2']);
+    });
+
+    it('still lets it keep the cards it already has', async () => {
+        await seedExpired();
+        await api.put('/api/offers/o2/with-cards').send({
+            offer: { terms: 'kept' }, isNew: false, cardIds: ['c1'], seenRowIds: ['x2'],
+        }).expect(200);
+
+        const { trackedOffers, offers } = await initialData();
+        expect(trackedOffers.filter(row => row.offerId === 'o2').map(row => row.id)).toEqual(['x2']);
+        expect(offers.find(row => row.id === 'o2').terms).toBe('kept');
     });
 });

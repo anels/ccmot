@@ -8,11 +8,29 @@ const STATUSES = ['Added', 'Used', 'Awarded', 'Expired'];
 // Empty, or a real calendar date as YYYY-MM-DD, optionally followed by a time.
 function isOfferDate(value) {
     if (value === null || value === '') return true;
-    const match = typeof value === 'string' && /^(\d{4})-(\d{2})-(\d{2})(T.*)?$/.exec(value);
+    const match = typeof value === 'string' && /^(\d{4})-(\d{2})-(\d{2})(T\d{2}:\d{2}(:\d{2}(\.\d{1,9})?)?(Z|[+-]\d{2}:\d{2})?)?$/.exec(value);
     if (!match) return false;
     const [year, month, day] = match.slice(1, 4).map(Number);
     const date = new Date(Date.UTC(year, month - 1, day));
     return date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+}
+
+// Today as YYYY-MM-DD in the server's local time.
+function todayStamp() {
+    const now = new Date();
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+}
+
+// An Offer past its expiry date cannot be put on a further Card (see
+// GLOSSARY.md). Enforced here so the rule holds for every client, not only
+// the web UI: rows that already exist keep their status, and imports keep
+// accepting such rows, since a backup may hold them.
+function assertTrackable(expiryDate, offerId) {
+    const day = expiryDate ? String(expiryDate).split('T')[0] : null;
+    if (day && day < todayStamp()) {
+        throw new HttpError(400, `offers ${offerId}: its expiry date ${day} has passed, it cannot be put on a new card`);
+    }
 }
 
 // Listed parents first: import inserts in this order and clears in reverse.
@@ -151,6 +169,11 @@ function createApp(db, { allowedOrigins, logRequests = true } = {}) {
             .changes;
     }
 
+    const offerById = db.prepare('SELECT * FROM offers WHERE id = ?');
+    const offers = RESOURCES.find(resource => resource.key === 'offers');
+    const trackedByOffer = db.prepare('SELECT * FROM tracked_offers WHERE offerId = ?');
+    const untrack = db.prepare('DELETE FROM tracked_offers WHERE id = ?');
+
     for (const resource of RESOURCES) {
         const { path, table, columns } = resource;
 
@@ -159,6 +182,10 @@ function createApp(db, { allowedOrigins, logRequests = true } = {}) {
         });
 
         app.post(`/api/${path}`, (req, res) => {
+            if (resource.key === 'trackedOffers') {
+                const target = offerById.get((req.body ?? {}).offerId ?? null);
+                if (target) assertTrackable(target.expiryDate, target.id);
+            }
             res.json({ data: create(resource, req.body ?? {}) });
         });
 
@@ -192,10 +219,6 @@ function createApp(db, { allowedOrigins, logRequests = true } = {}) {
         });
     }
 
-    const offers = RESOURCES.find(resource => resource.key === 'offers');
-    const offerById = db.prepare('SELECT * FROM offers WHERE id = ?');
-    const trackedByOffer = db.prepare('SELECT * FROM tracked_offers WHERE offerId = ?');
-    const untrack = db.prepare('DELETE FROM tracked_offers WHERE id = ?');
 
     // Saves an offer and the cards that track it: rows on kept cards keep their
     // status, cards without a row get one as Added, and the rows in `seenRowIds`
@@ -212,12 +235,15 @@ function createApp(db, { allowedOrigins, logRequests = true } = {}) {
             const fields = offers.columns.filter(column => offer[column] !== undefined);
             if (fields.length > 0) update(offers, toParams(offers, { ...offer, id }, fields), fields);
         }
+        const saved = offerById.get(id);
 
         const wanted = new Set(cardIds);
         const seen = new Set(seenRowIds);
         for (const row of trackedByOffer.all(id)) {
             if (!wanted.delete(row.cardId) && seen.has(row.id)) untrack.run(row.id);
         }
+        // Any id left in `wanted` would get a new row, which an expired offer forbids.
+        if (wanted.size > 0) assertTrackable(saved.expiryDate, id);
         for (const cardId of wanted) {
             insert.tracked_offers.run({
                 id: randomUUID(), offerId: id, cardId, status: 'Added', dateAdded: new Date().toISOString(),

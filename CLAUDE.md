@@ -1,7 +1,8 @@
 # CCMOT — Project Context for Claude
 
 Credit Card Offer Tracker. Vite + React 19 + TypeScript frontend talking to a
-local Express + SQLite backend.
+local Express + SQLite backend, plus a CLI (`cli/ccmot.mjs`) that coding agents
+use for data (see AGENTS.md).
 
 ## Quick Start
 
@@ -11,14 +12,15 @@ cd server && npm install && cd ..
 npm run dev:all          # frontend (5173) + backend (3001) concurrent
 npm run build            # tsc -b && vite build
 npm run lint             # eslint
-npm test                 # vitest: src/**/*.test.ts and server/test
+npm test                 # vitest: src/**/*.test.ts, server/test, cli/*.test.mjs
 ```
 
 Single-process variants: `npm run dev` (frontend only), `npm run server`
-(backend only).
+(backend only), `npm run preview` (serve a build).
 
-Backend DB defaults to `~/.ccmot/database.sqlite`. Set `CCMOT_DB_PATH` to use a
-different local file. Wipe that file to reset state.
+The backend listens on port 3001, hardcoded in `server/index.js` (there is no
+PORT override). The database defaults to `~/.ccmot/database.sqlite`; set
+`CCMOT_DB_PATH` to use a different local file. Wipe that file to reset state.
 
 ## Architecture
 
@@ -50,7 +52,8 @@ different local file. Wipe that file to reset state.
   reads as 'Shopping' and an empty reward unit as '%'.
 - `src/lib/backup.ts` — `upgradeBackup`, used only by import: legacy field
   names and defaults, safe repairs. The server rejects what is left invalid.
-- `server/index.js` — reads the environment, opens the database, listens.
+- `server/index.js` — reads the environment, opens the database, listens. The
+  port is fixed at 3001; only the host and the database path are configurable.
 - `server/app.js` — `createApp(db)`. The `RESOURCES` table declares each
   resource's columns, required fields, value checks and delete hooks, and the
   CRUD routes, import and `/api/initial-data` are generated from it. Required
@@ -67,7 +70,11 @@ different local file. Wipe that file to reset state.
   `<db>.v<n>.bak` before a migration runs. Foreign keys cascade: deleting a
   card or offer removes its tracked offers, deleting a card type removes its
   rewards and unlinks its cards.
-- `server/test/` — vitest + supertest against an in-memory database.
+- `cli/ccmot.mjs` — a thin HTTP client over the API for coding agents; it never
+  touches SQLite. It mirrors two frontend conventions by design: `formatReward`
+  and local-midnight date handling. Change them together with `src/lib/utils.ts`.
+- `server/test/`, `src/**/*.test.ts` and `cli/*.test.mjs` all run under the
+  single vitest config in `vite.config.ts`; one `npm test` covers everything.
 - Field names are camelCase end to end (database columns, API, frontend
   types). Only `upgradeBackup` still accepts the old snake_case names, for
   backups exported before the rename.
@@ -87,6 +94,8 @@ different local file. Wipe that file to reset state.
   `new Date(offer.expiryDate)`. `YYYY-MM-DD` strings parsed by the Date
   constructor are UTC midnight and render one day off in negative timezones.
   `parseOfferDate` returns local midnight.
+- **Statuses live in two places**: the `STATUSES` array in `server/app.js` and
+  the `OfferStatus` type in `src/types.ts` must list the same four values.
 - **Categories are open strings**: people add their own. Render icons with
   `<CategoryIcon category={...}>` and colors with `getCategoryColor()`, which
   both fall back to 'Other'. List them with `listCategories()`.
