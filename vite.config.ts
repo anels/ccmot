@@ -5,6 +5,6 @@ import react from '@vitejs/plugin-react'
 export default defineConfig({
   plugins: [react()],
   test: {
-    include: ['src/**/*.test.ts', 'server/test/**/*.test.js'],
+    include: ['src/**/*.test.ts', 'server/test/**/*.test.js', 'cli/**/*.test.mjs'],
   },
 })
