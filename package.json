@@ -57,5 +57,8 @@
   },
   "optionalDependencies": {
     "@rollup/rollup-darwin-arm64": "^4.60.4"
+  },
+  "bin": {
+    "ccmot": "./cli/ccmot.mjs"
   }
 }
