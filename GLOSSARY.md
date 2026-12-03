@@ -34,3 +34,11 @@ _Avoid_: State, stage
 
 **Expired**:
 A Tracked Offer still Added after its Offer's expiry date has passed. A Used or Awarded Tracked Offer never expires, and an Expired one can still be marked Used if the purchase was made in time.
+
+**Backup**:
+A full copy of every table as JSON, written by the Settings page and restored by Import, which replaces all data in one transaction.
+_Avoid_: Export (that word belongs to the Wallet export)
+
+**Wallet export**:
+The JSON the Dashboard exports: the Offers still waiting to be used, each with its Card, and the best Reward recorded per Category. It is a snapshot for reading or taking along, not a Backup; it cannot be imported.
+_Avoid_: Backup, dump
