@@ -5,7 +5,7 @@ One person's record of the promotional offers available on their credit cards, a
 ## Language
 
 **Offer**:
-A merchant promotion that is valid through its expiry date. It exists whether or not any card is tracking it, and after that date it cannot be put on any further Card.
+A merchant promotion that is valid through its expiry date. It exists whether or not any card is tracking it, and after that date it cannot be put on any further Card. The server enforces this on new tracking (a direct create and the with-cards endpoint both refuse); rows that already exist keep their status, and imports still accept them.
 _Avoid_: Deal, promotion
 
 **Catalog**:

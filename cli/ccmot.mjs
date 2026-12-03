@@ -227,9 +227,16 @@ async function cmdSummary(base, flags) {
     const trackedByStatus = { Added: 0, Used: 0, Awarded: 0, Expired: 0 };
     const expiringSoon = [];
     for (const row of data.trackedOffers) {
-        trackedByStatus[row.status] += 1;
-        if (row.status === 'Used' || row.status === 'Awarded') continue;
         const offer = offers.get(row.offerId);
+        // Counts match what the app shows: a stored Added row whose offer is
+        // past its expiry date displays as Expired.
+        let status = row.status;
+        if (status === 'Added' && offer) {
+            const days = daysLeft(offer.expiryDate);
+            if (days !== null && days < 0) status = 'Expired';
+        }
+        trackedByStatus[status] += 1;
+        if (row.status === 'Used' || row.status === 'Awarded') continue;
         const days = offer ? daysLeft(offer.expiryDate) : null;
         if (offer && days !== null && days >= 0 && days <= within) {
             const card = cards.get(row.cardId);

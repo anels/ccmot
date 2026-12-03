@@ -20,14 +20,14 @@ The port is fixed at 3001. If a server is already running there, leave it runnin
 ```bash
 # reads
 node cli/ccmot.mjs list <card-types|cards|offers|tracked-offers|rewards> [--query text] [--status Added|Used|Awarded|Expired] [--expiring-within days]
-node cli/ccmot.mjs summary [--within days]   # expiring-soon tracked offers, status counts, best rewards
+node cli/ccmot.mjs summary [--within days]   # expiring-soon tracked offers, status counts (matching the app: a stored Added row past its expiry counts as Expired), best rewards
 node cli/ccmot.mjs export [--out file]       # full data as JSON, the same shape the import takes
 node cli/ccmot.mjs fields                    # the fields each write command accepts
 
 # writes (all accept --dry-run to preview the request without sending it)
 node cli/ccmot.mjs add <resource> --field value ...
 node cli/ccmot.mjs update <resource> <id, name or last4> --field value ...
-node cli/ccmot.mjs track "offer name" --card "card name | id | last4"
+node cli/ccmot.mjs track "offer name" --card "card name | id | last4"   # the server refuses this for an offer whose expiry date has passed
 node cli/ccmot.mjs set-status <tracked-offer id, or its offer's name> Added|Used|Awarded|Expired
 node cli/ccmot.mjs remove <resource> <id, name or last4> --yes   # refuses without --yes
 ```
