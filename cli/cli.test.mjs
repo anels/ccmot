@@ -1,6 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
+import { symlinkSync, unlinkSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { openDatabase } from '../server/db.js';
 import { createApp } from '../server/app.js';
@@ -181,6 +183,35 @@ describe('writes', () => {
         const bad = await run(['add', 'offers', '--merchantName', 'X', '--description', 'Y', '--category', 'Shopping', '--expiryDate', '2026-02-30']);
         expect(bad.code).toBe(1);
         expect(bad.err().error).toContain('YYYY-MM-DD');
+    });
+});
+
+describe('arg parsing', () => {
+    it('refuses a value flag with no value instead of silently using "true"', async () => {
+        const result = await run(['list', 'offers', '--query']);
+        expect(result.code).toBe(3);
+        expect(result.err().error).toContain('--query needs a value');
+    });
+
+    it('rejects unknown flags so a typo like --dryrun cannot send a real write', async () => {
+        const result = await run(['add', 'offers', '--merchantName', 'T', '--description', 'd', '--dryrun']);
+        expect(result.code).toBe(3);
+        expect(result.err().error).toContain('unknown flag --dryrun');
+    });
+
+    it('runs through a symlink, the way an npm bin install invokes it', async () => {
+        const link = `${tmpdir()}/ccmot-test-bin-${process.pid}`;
+        try {
+            symlinkSync(CLI, link);
+            const child = spawn(process.execPath, [link, 'list', 'offers', '--api-url', base], { stdio: ['ignore', 'pipe', 'pipe'] });
+            let stdout = '';
+            child.stdout.on('data', (chunk) => { stdout += chunk; });
+            const code = await new Promise((resolve) => child.on('close', resolve));
+            expect(code).toBe(0);
+            expect(JSON.parse(stdout)).toHaveLength(2);
+        } finally {
+            try { unlinkSync(link); } catch { /* already gone */ }
+        }
     });
 });
 

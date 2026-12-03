@@ -5,8 +5,8 @@
 // unreachable.
 
 import { randomUUID } from 'node:crypto';
-import { writeFileSync } from 'node:fs';
-import { pathToFileURL } from 'node:url';
+import { realpathSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 const RESOURCES = ['card-types', 'cards', 'offers', 'tracked-offers', 'rewards'];
 
@@ -32,11 +32,39 @@ const FIELDS = {
 
 const STATUSES = ['Added', 'Used', 'Awarded', 'Expired'];
 
+// Flags that take a value. Anything else after -- is treated as boolean, and
+// an unrecognised name is a usage error: a typo like --dryrun must never be
+// silently ignored on a write command.
+const VALUE_FLAGS = new Set([
+    'api-url', 'out', 'query', 'status', 'expiring-within', 'within', 'card', 'offer', 'id',
+    ...Object.values(FIELDS).flat(),
+]);
+const BOOLEAN_FLAGS = new Set(['help', 'dry-run', 'yes']);
+
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-class UsageError extends Error { }
 class NotFoundError extends Error { }
 class UnreachableError extends Error { }
+class ExitError extends Error {
+    constructor(message, code) {
+        super(message);
+        this.exitCode = code;
+    }
+}
+
+// A single exit path: fail() throws, the top-level catch prints the error
+// once and exits after the write has flushed (buffered stderr can otherwise
+// be dropped on Windows pipes). The guard keeps a double print impossible.
+let exiting = false;
+function failNow(message, code) {
+    if (exiting) return;
+    exiting = true;
+    process.stderr.write(`${JSON.stringify({ error: message, code })}\n`, () => process.exit(code));
+}
+
+function fail(message, code) {
+    throw new ExitError(message, code);
+}
 
 function parseArgs(argv) {
     const positional = [];
@@ -46,7 +74,10 @@ function parseArgs(argv) {
         if (arg.startsWith('--')) {
             const name = arg.slice(2);
             const next = argv[i + 1];
-            if (next !== undefined && !next.startsWith('--')) {
+            if (VALUE_FLAGS.has(name)) {
+                if (next === undefined || next.startsWith('--')) {
+                    fail(`--${name} needs a value`, 3);
+                }
                 flags[name] = next;
                 i += 1;
             } else {
@@ -59,11 +90,6 @@ function parseArgs(argv) {
     return { positional, flags };
 }
 
-function fail(message, code) {
-    process.stderr.write(`${JSON.stringify({ error: message, code })}\n`);
-    process.exit(code);
-}
-
 async function api(base, method, path, body) {
     let res;
     try {
@@ -71,9 +97,13 @@ async function api(base, method, path, body) {
             method,
             headers: body === undefined ? {} : { 'content-type': 'application/json' },
             body: body === undefined ? undefined : JSON.stringify(body),
+            signal: AbortSignal.timeout(15000),
         });
-    } catch {
-        throw new UnreachableError(`Cannot reach the CCMOT API at ${base}. Start the server first: npm run server`);
+    } catch (err) {
+        const detail = err && err.name === 'TimeoutError'
+            ? 'it did not respond within 15s'
+            : 'it refused the connection';
+        throw new UnreachableError(`Cannot reach the CCMOT API at ${base}: ${detail}. Start the server first: npm run server`);
     }
     const text = await res.text();
     let parsed = null;
@@ -348,6 +378,12 @@ async function main(argv) {
     }
     const [command, ...rest] = positional;
 
+    for (const name of Object.keys(flags)) {
+        if (!VALUE_FLAGS.has(name) && !BOOLEAN_FLAGS.has(name)) {
+            fail(`unknown flag --${name}; run ccmot --help or ccmot fields`, 3);
+        }
+    }
+
     if (command === 'fields') {
         process.stdout.write(`${FIELD_HELP}\n`);
         return;
@@ -403,11 +439,22 @@ async function main(argv) {
     fail(`unknown command "${command}"; run ccmot --help`, 3);
 }
 
-const invokedDirectly = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
-if (invokedDirectly) {
+function isMainScript() {
+    if (!process.argv[1]) return false;
+    try {
+        // Compare real paths: through an npm bin symlink, argv[1] is the link,
+        // not this file.
+        return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
+    } catch {
+        return false;
+    }
+}
+
+if (isMainScript()) {
     main(process.argv.slice(2)).catch((err) => {
-        if (err instanceof UnreachableError) fail(err.message, 4);
-        if (err instanceof NotFoundError) fail(err.message, 2);
-        fail(err.message, err.status === 400 ? 1 : 1);
+        if (err instanceof UnreachableError) failNow(err.message, 4);
+        else if (err instanceof NotFoundError) failNow(err.message, 2);
+        else if (err instanceof ExitError) failNow(err.message, err.exitCode);
+        else failNow(err.message, 1);
     });
 }

@@ -9,8 +9,8 @@ When you need to read or change CCMOT data (card types, cards, offers, tracked o
 **1. Start the server first** (the CLI needs it running):
 
 ```bash
-cd server && npm install && npm start   # http://localhost:3001
-# overrides: CCMOT_DB_PATH=/path/to/data.sqlite PORT=3100 npm start
+npm install && npm run server   # from the repo root; http://localhost:3001
+# overrides: CCMOT_DB_PATH=/path/to/data.sqlite PORT=3100 npm run server
 ```
 
 **2. Use the CLI** (`node cli/ccmot.mjs`, installable globally as `ccmot`):
