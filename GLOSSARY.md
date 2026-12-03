@@ -40,5 +40,5 @@ A full copy of every table as JSON, written by the Settings page and restored by
 _Avoid_: Export (that word belongs to the Wallet export)
 
 **Wallet export**:
-The JSON the Dashboard exports: the Offers still waiting to be used, each with its Card, and the best Reward recorded per Category. It is a snapshot for reading or taking along, not a Backup; it cannot be imported.
+The JSON the Dashboard exports: the Offers still waiting to be used, each with its Card, and every recorded Reward, ranked best first within each Category. It is a snapshot for reading or taking along, not a Backup; it cannot be imported.
 _Avoid_: Backup, dump

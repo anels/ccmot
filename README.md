@@ -6,7 +6,7 @@ A Vite + React frontend talks to a small Express + SQLite backend on the same ma
 
 ## Features
 
-**Dashboard.** Active tracked offers grouped by category, with each card type's best rewards beside them, plus Used, Awarded and Expired history. Search matches merchants, descriptions, terms, categories and card names. One click exports the wallet (the offers still waiting to be used, and the best reward recorded per category) as JSON.
+**Dashboard.** Active tracked offers grouped by category, with every recorded reward ranked best first beside them, plus Used, Awarded and Expired history. Search matches merchants, descriptions, terms, categories and card names. One click exports the wallet (the offers still waiting to be used, and every recorded reward, ranked best first) as JSON.
 
 **Offers.** The catalog: merchant, description, terms, category and expiry date, tracked or not. Saving an offer picks exactly which cards track it, in one transaction. Past its expiry date an offer keeps the cards it is already on but takes no new ones.
 
