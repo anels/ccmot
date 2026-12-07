@@ -30,7 +30,7 @@ const decodeReward = (row: Reward): Reward => {
     return { ...reward, rewardUnit: reward.rewardUnit || '%' };
 };
 
-const decodeAppData = (data: AppData): AppData => ({
+export const decodeAppData = (data: AppData): AppData => ({
     ...data,
     cards: data.cards.map(decodeCard),
     offers: data.offers.map(decodeOffer),
@@ -55,6 +55,8 @@ export type SaveOfferCards = {
 export const api = {
     // Initial Data
     getInitialData: () => fetchJson<AppData>('/initial-data').then(decodeAppData),
+    // The rows as the database stores them, for exports that round-trip.
+    getRawInitialData: () => fetchJson<AppData>('/initial-data'),
 
     // Import
     importData: (data: AppData) => fetchJson('/import', jsonRequest('POST', data)),
@@ -89,5 +91,7 @@ export const api = {
 
     // Rewards
     addReward: (reward: Reward) => fetchJson('/rewards', jsonRequest('POST', reward)),
+    updateReward: (id: string, updates: Partial<Reward>) =>
+        fetchJson(`/rewards/${id}`, jsonRequest('PUT', updates)),
     deleteReward: (id: string) => fetchJson(`/rewards/${id}`, deleteRequest),
 };

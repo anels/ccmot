@@ -75,7 +75,11 @@ function parseArgs(argv) {
             const name = arg.slice(2);
             const next = argv[i + 1];
             if (VALUE_FLAGS.has(name)) {
-                if (next === undefined || next.startsWith('--')) {
+                // A value may start with -- ("--description", "--5% off"); only
+                // a further known flag means the value is missing.
+                const looksLikeFlag = next !== undefined && next.startsWith('--')
+                    && (VALUE_FLAGS.has(next.slice(2)) || BOOLEAN_FLAGS.has(next.slice(2)));
+                if (next === undefined || looksLikeFlag) {
                     fail(`--${name} needs a value`, 3);
                 }
                 flags[name] = next;
@@ -235,7 +239,7 @@ async function cmdSummary(base, flags) {
             const days = daysLeft(offer.expiryDate);
             if (days !== null && days < 0) status = 'Expired';
         }
-        trackedByStatus[status] += 1;
+        trackedByStatus[status] = (trackedByStatus[status] ?? 0) + 1;
         if (row.status === 'Used' || row.status === 'Awarded') continue;
         const days = offer ? daysLeft(offer.expiryDate) : null;
         if (offer && days !== null && days >= 0 && days <= within) {

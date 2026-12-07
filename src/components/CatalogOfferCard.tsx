@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { CheckCircle2, Plus, ChevronDown } from 'lucide-react';
+import { CheckCircle2, Plus, ChevronDown, ExternalLink } from 'lucide-react';
 import type { Offer, CreditCard as CreditCardType, TrackedOffer } from '../types';
 import { format } from 'date-fns';
 import { getCategoryColor } from '../lib/constants';
@@ -69,6 +69,18 @@ export const CatalogOfferCard: React.FC<CatalogOfferCardProps> = ({ offer, cards
             <p className="text-sm text-foreground/80 mb-4 line-clamp-3 min-h-[3rem] leading-snug">
                 {offer.description}
             </p>
+
+            {offer.url && (
+                <a
+                    href={offer.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 -mt-2.5 mb-3 text-xs text-muted-foreground hover:text-foreground transition-colors"
+                >
+                    <ExternalLink className="w-3 h-3" />
+                    Open offer
+                </a>
+            )}
 
             {/* Footer */}
             <div className="mt-auto pt-3 border-t border-border">

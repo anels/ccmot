@@ -16,7 +16,8 @@ interface PendingImport {
 }
 
 const Settings: React.FC = () => {
-    const { exportData, importData } = useStore();
+    const exportData = useStore(state => state.exportData);
+    const importData = useStore(state => state.importData);
     const { theme, setTheme } = useTheme();
     const fileInputRef = useRef<HTMLInputElement>(null);
     

@@ -7,7 +7,8 @@ vi.mock('../api/client', () => ({
     api: Object.fromEntries([
         'getInitialData', 'importData', 'addCard', 'updateCard', 'deleteCard', 'saveOffer', 'deleteOffer',
         'addTrackedOffer', 'updateTrackedOfferStatus', 'deleteTrackedOffer',
-        'addCardType', 'updateCardType', 'deleteCardType', 'addReward', 'deleteReward',
+        'addCardType', 'updateCardType', 'deleteCardType', 'addReward', 'updateReward', 'deleteReward',
+        'getRawInitialData',
     ].map(name => [name, vi.fn()])),
 }));
 
@@ -47,6 +48,7 @@ describe('a write the server rejects', () => {
         ['updateCardType', 'updateCardType', () => store().updateCardType('t1', { name: 'x' })],
         ['deleteCardType', 'deleteCardType', () => store().deleteCardType('t1')],
         ['addReward', 'addReward', () => store().addReward({ cardTypeId: 't1', category: 'Travel', rewardValue: 2, rewardUnit: '%' })],
+        ['updateReward', 'updateReward', () => store().updateReward('r1', { rewardValue: 5 })],
         ['deleteReward', 'deleteReward', () => store().deleteReward('r1')],
     ];
 
@@ -63,7 +65,7 @@ describe('a write the server rejects', () => {
 
     it('reloads, in case the data was stale', async () => {
         vi.mocked(api.deleteCard).mockRejectedValue(new Error('cards c1 not found'));
-        vi.mocked(api.getInitialData).mockResolvedValue(empty());
+        vi.mocked(api.getRawInitialData).mockResolvedValue(empty());
 
         await store().deleteCard('c1');
 
@@ -153,21 +155,21 @@ describe('a write the server accepts', () => {
 describe('importData', () => {
     it('answers the server error without raising the banner', async () => {
         vi.mocked(api.importData).mockRejectedValue(new Error('cards[c1]: name is required'));
-        vi.mocked(api.getInitialData).mockResolvedValue(filled());
+        vi.mocked(api.getRawInitialData).mockResolvedValue(filled());
 
         expect(await store().importData(empty())).toEqual({ ok: false, error: 'cards[c1]: name is required' });
         expect(store().error).toBeNull();
     });
 
     it('shows what the server holds afterwards', async () => {
-        vi.mocked(api.getInitialData).mockResolvedValue(empty());
+        vi.mocked(api.getRawInitialData).mockResolvedValue(empty());
 
         expect(await store().importData(empty())).toEqual({ ok: true });
         expect(data()).toEqual(empty());
     });
 
     it('answers an unreadable backup as a failure', async () => {
-        vi.mocked(api.getInitialData).mockResolvedValue(filled());
+        vi.mocked(api.getRawInitialData).mockResolvedValue(filled());
 
         const result = await store().importData({ cards: [null] } as never);
 

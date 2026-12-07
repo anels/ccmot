@@ -146,7 +146,7 @@ describe('writes', () => {
 
         const duplicate = await run(['track', 'amazon web', '--card', '5678']);
         expect(duplicate.code).toBe(1);
-        expect(duplicate.err().error).toContain('UNIQUE');
+        expect(duplicate.err().error).toContain('already tracked');
     });
 
     it('changes a status by tracked id and rejects an unknown status', async () => {
@@ -191,6 +191,12 @@ describe('arg parsing', () => {
         const result = await run(['list', 'offers', '--query']);
         expect(result.code).toBe(3);
         expect(result.err().error).toContain('--query needs a value');
+    });
+
+    it('accepts a value that starts with --, like --description "--5% off"', async () => {
+        const dry = (await run(['add', 'offers', '--merchantName', 'Costco', '--description', '--5% off', '--dry-run'])).json();
+        expect(dry.dryRun).toBe(true);
+        expect(dry.body.description).toBe('--5% off');
     });
 
     it('rejects unknown flags so a typo like --dryrun cannot send a real write', async () => {

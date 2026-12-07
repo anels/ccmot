@@ -21,3 +21,14 @@ createApp(db, { allowedOrigins: ALLOWED_ORIGINS }).listen(PORT, HOST, (error) =>
     }
     console.log(`Server is running on http://${HOST}:${PORT}`);
 });
+
+// Closing the database on the way out leaves no journal file behind.
+const shutdown = () => {
+    try {
+        db.close();
+    } finally {
+        process.exit(0);
+    }
+};
+process.on('SIGINT', shutdown);
+process.on('SIGTERM', shutdown);

@@ -1,4 +1,5 @@
 const { randomUUID } = require('crypto');
+const fs = require('fs');
 const express = require('express');
 const cors = require('cors');
 const morgan = require('morgan');
@@ -13,6 +14,12 @@ function isOfferDate(value) {
     const [year, month, day] = match.slice(1, 4).map(Number);
     const date = new Date(Date.UTC(year, month - 1, day));
     return date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+}
+
+// Empty, or a string Date.parse accepts; an ISO timestamp is the norm.
+function isTimestamp(value) {
+    if (value === null || value === '') return true;
+    return typeof value === 'string' && !Number.isNaN(Date.parse(value));
 }
 
 // Today as YYYY-MM-DD in the server's local time.
@@ -73,6 +80,7 @@ const RESOURCES = [
         parents: { offerId: 'offers', cardId: 'cards' },
         checks: {
             status: { test: value => STATUSES.includes(value), expected: `must be one of ${STATUSES.join(', ')}` },
+            dateAdded: { test: isTimestamp, expected: 'must be a timestamp, as in 2026-01-31T00:00:00.000Z' },
         },
     },
     {
@@ -80,6 +88,12 @@ const RESOURCES = [
         columns: ['cardTypeId', 'category', 'rewardValue', 'rewardUnit', 'description'],
         required: ['cardTypeId', 'category'],
         parents: { cardTypeId: 'cardTypes' },
+        checks: {
+            rewardValue: {
+                test: value => value === null || (typeof value === 'number' && Number.isFinite(value) && value > 0),
+                expected: 'must be a positive number',
+            },
+        },
         upsert: true,
     },
 ];
@@ -186,7 +200,14 @@ function createApp(db, { allowedOrigins, logRequests = true } = {}) {
                 const target = offerById.get((req.body ?? {}).offerId ?? null);
                 if (target) assertTrackable(target.expiryDate, target.id);
             }
-            res.json({ data: create(resource, req.body ?? {}) });
+            try {
+                res.json({ data: create(resource, req.body ?? {}) });
+            } catch (err) {
+                if (resource.key === 'trackedOffers' && isConstraint(err) && err.message.includes('tracked_offers.offerId')) {
+                    throw new HttpError(400, 'This offer is already tracked on this card');
+                }
+                throw err;
+            }
         });
 
         // Updates only the fields present in the body.
@@ -227,6 +248,9 @@ function createApp(db, { allowedOrigins, logRequests = true } = {}) {
     // nothing does.
     const saveOfferWithCards = db.transaction((id, { offer, cardIds, isNew, seenRowIds }) => {
         if (isNew) {
+            if (offerById.get(id)) {
+                throw new HttpError(400, `offers ${id}: an offer with this id already exists (save it with isNew: false to update it)`);
+            }
             create(offers, { ...offer, id });
         } else {
             if (!offerById.get(id)) {
@@ -319,6 +343,18 @@ function createApp(db, { allowedOrigins, logRequests = true } = {}) {
             data[key] = body[key] ?? [];
             if (!Array.isArray(data[key])) {
                 throw new HttpError(400, `${key} must be an array`);
+            }
+        }
+        // The import replaces everything, so the data it replaces gets a copy
+        // first: the only recovery path for a mistaken import. A checkpoint
+        // folds the WAL back into the file so the copy holds every write.
+        if (db.name && db.name !== ':memory:') {
+            db.pragma('wal_checkpoint(TRUNCATE)');
+            const backupPath = `${db.name}.pre-import.bak`;
+            try {
+                fs.copyFileSync(db.name, backupPath);
+            } catch (err) {
+                throw new HttpError(500, `Could not write the pre-import backup (${backupPath}): ${err.message}. Import cancelled.`);
             }
         }
         replaceAll(data);

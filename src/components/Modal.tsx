@@ -2,6 +2,7 @@ import React from 'react';
 import { X } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { useDialogLayer } from '../hooks/useDialogLayer';
+import { useFocusTrap } from '../hooks/useFocusTrap';
 
 interface ModalProps {
     isOpen: boolean;
@@ -23,6 +24,7 @@ export const Modal: React.FC<ModalProps> = ({
     footer
 }) => {
     useDialogLayer(isOpen, onClose);
+    const panelRef = useFocusTrap<HTMLDivElement>(isOpen);
 
     if (!isOpen) return null;
 
@@ -30,7 +32,7 @@ export const Modal: React.FC<ModalProps> = ({
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-foreground/40 animate-in fade-in duration-100">
             <div className="absolute inset-0" onClick={onClose} />
 
-            <div className={cn(
+            <div ref={panelRef} className={cn(
                 "bg-card rounded-lg border border-border shadow-2xl shadow-foreground/10",
                 "w-full max-w-2xl max-h-[90vh] flex flex-col relative z-10",
                 "animate-in zoom-in-95 duration-100",

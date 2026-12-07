@@ -138,6 +138,8 @@ function openDatabase(dbPath = process.env.CCMOT_DB_PATH || DEFAULT_DB_PATH) {
     const db = new Database(dbPath);
     migrate(db);
     db.pragma('foreign_keys = ON');
+    // Readers no longer block the writer, for the LAN use CCMOT_HOST allows.
+    db.pragma('journal_mode = WAL');
     return db;
 }
 
