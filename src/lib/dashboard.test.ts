@@ -108,6 +108,15 @@ describe('buildDashboardView', () => {
 
         expect(ids(result.sections[0].rewards)).toEqual(['high', 'low']);
     });
+
+    it('ranks mixed units within their unit, never across units', () => {
+        const reward = (id: string, rewardValue: number, rewardUnit: 'points' | 'x' | '%') => (
+            { id, cardTypeId: 't1', category: 'Dining', rewardValue, rewardUnit, description: '' }
+        );
+        const result = view(data({ rewards: [reward('pts', 1000, 'points'), reward('pct', 5, '%'), reward('mult', 2, 'x')] }));
+
+        expect(ids(result.sections[0].rewards)).toEqual(['pct', 'mult', 'pts']);
+    });
 });
 
 describe('buildOffersExport', () => {

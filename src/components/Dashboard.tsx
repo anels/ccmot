@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { startOfDay } from 'date-fns';
 import { useStore } from '../lib/store';
 import { useCards } from '../hooks/useCards';
@@ -14,7 +14,13 @@ import { saveJson } from '../lib/save-file';
 
 const Dashboard: React.FC = () => {
     const cards = useCards();
-    const { offers, trackedOffers, trackOffer, updateOfferStatus, deleteTrackedOffer: untrackOffer, rewards, cardTypes } = useStore();
+    const offers = useStore(state => state.offers);
+    const trackedOffers = useStore(state => state.trackedOffers);
+    const rewards = useStore(state => state.rewards);
+    const cardTypes = useStore(state => state.cardTypes);
+    const trackOffer = useStore(state => state.trackOffer);
+    const updateOfferStatus = useStore(state => state.updateOfferStatus);
+    const untrackOffer = useStore(state => state.deleteTrackedOffer);
     const [searchTerm, setSearchTerm] = useState('');
     // null shows every category; no string can serve, as people name their own.
     const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
@@ -25,6 +31,13 @@ const Dashboard: React.FC = () => {
         () => ({ cards, offers, trackedOffers, rewards, cardTypes }),
         [cards, offers, trackedOffers, rewards, cardTypes]
     );
+    // Re-renders once the calendar day changes, so a tab left open overnight
+    // does not keep showing yesterday's Active and Expired.
+    const [, setDayOfRender] = useState(startOfDay(new Date()).getTime());
+    useEffect(() => {
+        const timer = setInterval(() => setDayOfRender(startOfDay(new Date()).getTime()), 60_000);
+        return () => clearInterval(timer);
+    }, []);
     // A dependency, so a render after midnight rebuilds statuses along with the cards' dates.
     const today = startOfDay(new Date()).getTime();
     const view = useMemo(
@@ -145,6 +158,8 @@ const Dashboard: React.FC = () => {
                     <div className="relative">
                         <button
                             className="h-9 px-3 inline-flex items-center gap-1.5 rounded-md text-xs font-medium uppercase tracking-wider bg-card border border-border text-muted-foreground hover:bg-accent hover:text-foreground transition-colors outline-none"
+                            aria-haspopup="listbox"
+                            aria-expanded={dropdownOpen}
                             onClick={() => setDropdownOpen(o => !o)}
                             onBlur={() => setTimeout(() => setDropdownOpen(false), 180)}
                         >

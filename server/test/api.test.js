@@ -207,6 +207,52 @@ describe('saving an offer with its cards', () => {
     });
 });
 
+describe('friendly failures and guards', () => {
+    it('answers a duplicate tracked offer with a friendly message', async () => {
+        await seed();
+        const { body } = await api.post('/api/tracked-offers').send({
+            id: 'x9', offerId: 'o1', cardId: 'c1', status: 'Added', dateAdded: '2029-12-02T00:00:00.000Z',
+        }).expect(400);
+        expect(body.error).toBe('This offer is already tracked on this card');
+    });
+
+    it('refuses isNew true for an offer id that already exists', async () => {
+        await seed();
+        const { body } = await api.put('/api/offers/o1/with-cards').send({
+            offer, isNew: true, cardIds: ['c1'], seenRowIds: [],
+        }).expect(400);
+        expect(body.error).toBe('offers o1: an offer with this id already exists (save it with isNew: false to update it)');
+    });
+
+    it('rejects a tracked offer whose dateAdded is not a timestamp', async () => {
+        const { body } = await api.post('/api/tracked-offers').send({
+            ...tracked, id: 'x9', dateAdded: 'yesterday',
+        }).expect(400);
+        expect(body.error).toBe('trackedOffers[x9]: dateAdded must be a timestamp, as in 2026-01-31T00:00:00.000Z');
+    });
+
+    it.each([0, -1, '5'])('rejects a reward value of %p', async (rewardValue) => {
+        await seed();
+        const { body } = await api.put('/api/rewards/r1').send({ rewardValue }).expect(400);
+        expect(body.error).toBe('rewards[r1]: rewardValue must be a positive number');
+    });
+
+    it('copies the database before an import, so a mistake is recoverable', async () => {
+        const fs = require('node:fs');
+        const { mkdtempSync } = require('node:fs');
+        const { tmpdir } = require('node:os');
+        const { join } = require('node:path');
+        const dir = mkdtempSync(join(tmpdir(), 'ccmot-'));
+        const dbPath = join(dir, 'db.sqlite');
+        const fileApi = request(createApp(openDatabase(dbPath), { logRequests: false }));
+
+        await fileApi.post('/api/import').send(backup()).expect(200);
+        await fileApi.post('/api/import').send(backup()).expect(200);
+
+        expect(fs.existsSync(join(dir, 'db.sqlite.pre-import.bak'))).toBe(true);
+    });
+});
+
 describe('cascades', () => {
     it('removes tracked offers with their card', async () => {
         await seed();

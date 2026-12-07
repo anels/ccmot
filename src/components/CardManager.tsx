@@ -16,7 +16,11 @@ const CARD_SEARCH_FIELDS: (keyof CreditCard)[] = ['name', 'issuer', 'last4', 'ca
 
 const CardManager: React.FC = () => {
     const cards = useCards();
-    const { cardTypes, addCard, updateCard, deleteCard, addCardType } = useStore();
+    const cardTypes = useStore(state => state.cardTypes);
+    const addCard = useStore(state => state.addCard);
+    const updateCard = useStore(state => state.updateCard);
+    const deleteCard = useStore(state => state.deleteCard);
+    const addCardType = useStore(state => state.addCardType);
     const [isSaving, submit] = useSubmit();
     const [activeTab, setActiveTab] = useState<'wallet' | 'config'>('wallet');
     const [isFormOpen, setIsFormOpen] = useState(false);

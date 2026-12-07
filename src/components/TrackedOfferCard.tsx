@@ -1,5 +1,5 @@
 import React from 'react';
-import { RotateCcw, ArrowRight, Trash2 } from 'lucide-react';
+import { RotateCcw, ArrowRight, Trash2, ExternalLink } from 'lucide-react';
 import { format } from 'date-fns';
 import type { OfferStatus } from '../types';
 import { cn } from '../lib/utils';
@@ -69,6 +69,18 @@ export const TrackedOfferCard: React.FC<TrackedOfferCardProps> = ({ item, onUpda
                 <p className="text-sm text-foreground/80 line-clamp-2 mb-3 min-h-[2.5rem] leading-snug">
                     {item.offer.description}
                 </p>
+
+                {item.offer.url && (
+                    <a
+                        href={item.offer.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors mb-3"
+                    >
+                        <ExternalLink className="w-3 h-3" />
+                        Open offer
+                    </a>
+                )}
 
                 {/* Card meta row */}
                 <div className="flex items-center gap-2 text-xs text-muted-foreground mb-3">

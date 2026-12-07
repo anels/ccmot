@@ -21,7 +21,15 @@ type RewardDraft = {
 };
 
 export const RewardConfig: React.FC = () => {
-    const { cardTypes, rewards, offers, addCardType, updateCardType, deleteCardType, addReward, deleteReward } = useStore();
+    const cardTypes = useStore(state => state.cardTypes);
+    const rewards = useStore(state => state.rewards);
+    const offers = useStore(state => state.offers);
+    const addCardType = useStore(state => state.addCardType);
+    const updateCardType = useStore(state => state.updateCardType);
+    const deleteCardType = useStore(state => state.deleteCardType);
+    const addReward = useStore(state => state.addReward);
+    const updateReward = useStore(state => state.updateReward);
+    const deleteReward = useStore(state => state.deleteReward);
     const [expandedCardType, setExpandedCardType] = useState<string | null>(null);
 
     const [isModalOpen, setIsModalOpen] = useState(false);
@@ -94,6 +102,7 @@ export const RewardConfig: React.FC = () => {
                         onEdit={() => handleEdit(cardType)}
                         onDelete={() => setDeleteTypeId(cardType.id)}
                         onAddReward={addReward}
+                        onEditReward={updateReward}
                         onDeleteReward={deleteReward}
                     />
                 ))}
@@ -111,8 +120,9 @@ const CardTypeRow: React.FC<{
     onEdit: () => void;
     onDelete: () => void;
     onAddReward: (r: RewardDraft) => Promise<WriteResult>;
+    onEditReward: (id: string, updates: Partial<Reward>) => Promise<WriteResult>;
     onDeleteReward: (id: string) => Promise<WriteResult>;
-}> = ({ cardType, categories, rewards, isExpanded, toggleExpand, onEdit, onDelete, onAddReward, onDeleteReward }) => {
+}> = ({ cardType, categories, rewards, isExpanded, toggleExpand, onEdit, onDelete, onAddReward, onEditReward, onDeleteReward }) => {
     const [category, setCategory] = useState<string>(CATEGORIES[0]);
     // A custom category goes away with its last offer or reward
     const selectedCategory = categories.includes(category) ? category : CATEGORIES[0];
@@ -261,32 +271,129 @@ const CardTypeRow: React.FC<{
                     <div className="space-y-1">
                         {rewards.length === 0 && <p className="text-xs text-muted-foreground italic">No rewards configured.</p>}
                         {rewards.map(reward => (
-                            <div key={reward.id} className="flex items-center justify-between bg-card px-3 py-1.5 rounded-md border border-border">
-                                <div className="flex items-center gap-3 min-w-0">
-                                    <span className="font-mono tabular-nums font-semibold text-gain bg-gain-soft px-1.5 py-0.5 rounded-sm text-xs min-w-[44px] text-center">
-                                        {formatReward(reward.rewardValue, reward.rewardUnit)}
-                                    </span>
-                                    <span className="text-xs font-medium truncate">
-                                        {reward.category}
-                                    </span>
-                                    {reward.description && (
-                                        <span className="text-[11px] text-muted-foreground truncate border-l border-border pl-3">
-                                            {reward.description}
-                                        </span>
-                                    )}
-                                </div>
-                                <button
-                                    onClick={() => submitDelete(async () => { await onDeleteReward(reward.id); })}
-                                    disabled={isDeleting}
-                                    className="text-muted-foreground hover:text-destructive transition-colors p-1 rounded-md hover:bg-destructive/10 shrink-0 disabled:opacity-30"
-                                >
-                                    <Trash2 size={13} />
-                                </button>
-                            </div>
+                            <RewardRow
+                                key={reward.id}
+                                reward={reward}
+                                onEdit={onEditReward}
+                                onDelete={() => submitDelete(async () => { await onDeleteReward(reward.id); })}
+                                isDeleting={isDeleting}
+                            />
                         ))}
                     </div>
                 </div>
             )}
+        </div>
+    );
+};
+
+type RewardRowProps = {
+    reward: Reward;
+    onEdit: (id: string, updates: Partial<Reward>) => Promise<WriteResult>;
+    onDelete: () => void;
+    isDeleting: boolean;
+};
+
+// One configured reward: a line when settled, an inline form while edited.
+const RewardRow: React.FC<RewardRowProps> = ({ reward, onEdit, onDelete, isDeleting }) => {
+    const [isEditing, setIsEditing] = useState(false);
+    const [isSaving, submit] = useSubmit();
+    const [value, setValue] = useState(String(reward.rewardValue));
+    const [unit, setUnit] = useState<Reward['rewardUnit']>(reward.rewardUnit);
+    const [description, setDescription] = useState(reward.description);
+
+    if (isEditing) {
+        return (
+            <form
+                onSubmit={(e) => {
+                    e.preventDefault();
+                    submit(async () => {
+                        const result = await onEdit(reward.id, {
+                            rewardValue: parseFloat(value),
+                            rewardUnit: unit,
+                            description,
+                        });
+                        if (result.ok) setIsEditing(false);
+                    });
+                }}
+                className="flex flex-wrap items-end gap-2 bg-card px-3 py-2 rounded-md border border-border"
+            >
+                <div className="w-20">
+                    <label className="block text-[10px] font-medium uppercase tracking-wider text-muted-foreground mb-1">Value</label>
+                    <input
+                        type="number"
+                        step="0.1"
+                        min="0"
+                        value={value}
+                        onChange={(e) => setValue(e.target.value)}
+                        className="w-full h-8 px-2 rounded-md border border-border text-xs bg-card font-mono tabular-nums focus:ring-2 focus:ring-ring/40 focus:border-foreground/40 outline-none"
+                    />
+                </div>
+                <div>
+                    <label className="block text-[10px] font-medium uppercase tracking-wider text-muted-foreground mb-1">Unit</label>
+                    <select
+                        aria-label="Unit"
+                        value={unit}
+                        onChange={(e) => setUnit(e.target.value as Reward['rewardUnit'])}
+                        className="h-8 px-2 rounded-md border border-border text-xs bg-card focus:ring-2 focus:ring-ring/40 focus:border-foreground/40 outline-none"
+                    >
+                        {REWARD_UNITS.map(({ value: unitValue, label }) => (
+                            <option key={unitValue} value={unitValue}>{label}</option>
+                        ))}
+                    </select>
+                </div>
+                <div className="flex-1 min-w-[140px]">
+                    <label className="block text-[10px] font-medium uppercase tracking-wider text-muted-foreground mb-1">Note</label>
+                    <input
+                        type="text"
+                        value={description}
+                        onChange={(e) => setDescription(e.target.value)}
+                        className="w-full h-8 px-2 rounded-md border border-border text-xs bg-card focus:ring-2 focus:ring-ring/40 focus:border-foreground/40 outline-none"
+                    />
+                </div>
+                <button type="submit" disabled={isSaving} className="h-8 px-3 bg-foreground hover:bg-foreground/85 text-background rounded-md text-[11px] font-medium uppercase tracking-wider transition-colors disabled:opacity-30">
+                    Save
+                </button>
+                <button type="button" onClick={() => setIsEditing(false)} className="h-8 px-2 text-[11px] text-muted-foreground hover:text-foreground">
+                    Cancel
+                </button>
+            </form>
+        );
+    }
+
+    return (
+        <div className="flex items-center justify-between bg-card px-3 py-1.5 rounded-md border border-border">
+            <div className="flex items-center gap-3 min-w-0">
+                <span className="font-mono tabular-nums font-semibold text-gain bg-gain-soft px-1.5 py-0.5 rounded-sm text-xs min-w-[44px] text-center">
+                    {formatReward(reward.rewardValue, reward.rewardUnit)}
+                </span>
+                <span className="text-xs font-medium truncate">
+                    {reward.category}
+                </span>
+                {reward.description && (
+                    <span className="text-[11px] text-muted-foreground truncate border-l border-border pl-3">
+                        {reward.description}
+                    </span>
+                )}
+            </div>
+            <div className="flex items-center gap-0.5 shrink-0">
+                <button
+                    onClick={() => setIsEditing(true)}
+                    className="text-muted-foreground hover:text-foreground transition-colors p-1 rounded-md hover:bg-accent"
+                    title="Edit reward"
+                    aria-label="Edit reward"
+                >
+                    <Edit2 size={13} />
+                </button>
+                <button
+                    onClick={onDelete}
+                    disabled={isDeleting}
+                    className="text-muted-foreground hover:text-destructive transition-colors p-1 rounded-md hover:bg-destructive/10 disabled:opacity-30"
+                    title="Delete reward"
+                    aria-label="Delete reward"
+                >
+                    <Trash2 size={13} />
+                </button>
+            </div>
         </div>
     );
 };

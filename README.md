@@ -6,13 +6,13 @@ A Vite + React frontend talks to a small Express + SQLite backend on the same ma
 
 ## Features
 
-**Dashboard.** Active tracked offers grouped by category, with every recorded reward ranked best first beside them, plus Used, Awarded and Expired history. Search matches merchants, descriptions, terms, categories and card names. One click exports the wallet (the offers still waiting to be used, and every recorded reward, ranked best first) as JSON.
+**Dashboard.** Active tracked offers grouped by category, with every recorded reward ranked best first beside them (within its unit: percent against percent, multiplier against multiplier, points against points), plus Used, Awarded and Expired history. Search matches merchants, descriptions, terms, categories and card names. One click exports the wallet (the offers still waiting to be used, and every recorded reward, ranked best first) as JSON.
 
-**Offers.** The catalog: merchant, description, terms, category and expiry date, tracked or not. Saving an offer picks exactly which cards track it, in one transaction. Past its expiry date an offer keeps the cards it is already on but takes no new ones.
+**Offers.** The catalog: merchant, description, terms, category, expiry date and an optional link, tracked or not. An offer may carry the link to the offer itself, which the dashboard, catalog and offer list show as an *Open offer* link. Saving an offer picks exactly which cards track it, in one transaction. Past its expiry date an offer keeps the cards it is already on but takes no new ones.
 
 **Cards.** The wallet: issuer, last four digits, holder, notes and a color per card. Card Types carry the shared look (issuer and color) and the per-category rewards of a product; editing a type restyles every card of it, and deleting a type leaves each card looking as the type made it.
 
-**Settings.** Full backup export and import. An import replaces everything in one transaction, so it applies completely or not at all. Light, dark or system theme.
+**Settings.** Full backup export and import. An import replaces everything in one transaction, so it applies completely or not at all, and writes a `.pre-import.bak` copy of the database next to it first. Light, dark or system theme.
 
 ## Quick start
 

@@ -6,7 +6,7 @@ import { ConfirmDialog } from './ConfirmDialog';
 import { Modal } from './Modal';
 import { PageHeader } from './PageHeader';
 import type { Offer } from '../types';
-import { Trash2, Calendar, Info, CreditCard, Edit2 } from 'lucide-react';
+import { Trash2, Calendar, Info, CreditCard, Edit2, ExternalLink } from 'lucide-react';
 import { format } from 'date-fns';
 import { cn } from '../lib/utils';
 import { formatExpiry, getOfferExpiry, historyLostBy } from '../lib/lifecycle';
@@ -22,7 +22,11 @@ type DateInputWithPicker = HTMLInputElement & {
 
 const OfferManager: React.FC = () => {
     const cards = useCards();
-    const { offers, trackedOffers, rewards, saveOffer, deleteOffer } = useStore();
+    const offers = useStore(state => state.offers);
+    const trackedOffers = useStore(state => state.trackedOffers);
+    const rewards = useStore(state => state.rewards);
+    const saveOffer = useStore(state => state.saveOffer);
+    const deleteOffer = useStore(state => state.deleteOffer);
     const [isSaving, submit] = useSubmit();
     const [isFormOpen, setIsFormOpen] = useState(false);
     const [editingId, setEditingId] = useState<string | null>(null);
@@ -39,7 +43,15 @@ const OfferManager: React.FC = () => {
         terms: '',
         expiryDate: format(new Date(), 'yyyy-MM-dd'),
         category: 'Shopping', // Default
+        url: '',
     });
+
+    // Same-merchant offers already on record: a heads-up against a double entry,
+    // since one merchant often carries several offers at once.
+    const merchantKey = formData.merchantName.trim().toLowerCase();
+    const sameMerchant = !editingId && merchantKey
+        ? offers.filter(offer => offer.merchantName.trim().toLowerCase() === merchantKey)
+        : [];
 
     // Changes whenever the form is reset or loaded, so a late save leaves a newer form alone
     const formSession = useRef(0);
@@ -52,6 +64,7 @@ const OfferManager: React.FC = () => {
             terms: '',
             expiryDate: format(new Date(), 'yyyy-MM-dd'),
             category: 'Shopping',
+            url: '',
         });
         setSelectedCards(new Set());
         setEditingId(null);
@@ -66,6 +79,7 @@ const OfferManager: React.FC = () => {
             terms: offer.terms,
             expiryDate: offer.expiryDate,
             category: offer.category || 'Shopping', // Fallback for existing
+            url: offer.url || '',
         });
         setEditingId(offer.id);
         setIsFormOpen(true);
@@ -181,6 +195,17 @@ const OfferManager: React.FC = () => {
                                     value={formData.merchantName}
                                     onChange={(e) => setFormData({ ...formData, merchantName: e.target.value })}
                                 />
+                                {sameMerchant.length > 0 && (
+                                    <div className="mt-1.5 text-[11px] text-muted-foreground bg-muted/60 border border-border rounded-md px-2 py-1.5">
+                                        <span className="font-medium">Already on record from this merchant:</span>
+                                        {sameMerchant.slice(0, 3).map(offer => (
+                                            <div key={offer.id} className="truncate">
+                                                {offer.description}{offer.expiryDate ? ` · exp ${offer.expiryDate.slice(0, 10)}` : ''}
+                                            </div>
+                                        ))}
+                                        {sameMerchant.length > 3 && <div>and {sameMerchant.length - 3} more</div>}
+                                    </div>
+                                )}
                             </div>
                             <div>
                                 <label className="block text-[11px] font-medium uppercase tracking-wider text-muted-foreground mb-1.5">Expiry Date</label>
@@ -249,6 +274,17 @@ const OfferManager: React.FC = () => {
                                 onChange={(e) => setFormData({ ...formData, terms: e.target.value })}
                             />
                         </div>
+                        <div className="md:col-span-2">
+                            <label className="block text-[11px] font-medium uppercase tracking-wider text-muted-foreground mb-1.5">Link (optional)</label>
+                            <input
+                                type="text"
+                                inputMode="url"
+                                placeholder="https://..."
+                                className="w-full h-9 px-3 border border-border rounded-md bg-card text-sm focus:ring-2 focus:ring-ring/40 focus:border-foreground/40 outline-none"
+                                value={formData.url ?? ''}
+                                onChange={(e) => setFormData({ ...formData, url: e.target.value })}
+                            />
+                        </div>
                     </div>
 
                     {/* Card Selection */}
@@ -273,6 +309,16 @@ const OfferManager: React.FC = () => {
                                             <div
                                                 key={card.id}
                                                 aria-disabled={!selectable}
+                                                aria-checked={selected}
+                                                role="checkbox"
+                                                tabIndex={selectable ? 0 : -1}
+                                                onKeyDown={(e) => {
+                                                    if (!selectable) return;
+                                                    if (e.key === 'Enter' || e.key === ' ') {
+                                                        e.preventDefault();
+                                                        toggleCardSelection(card.id);
+                                                    }
+                                                }}
                                                 onClick={() => {
                                                     if (!selectable) return;
                                                     toggleCardSelection(card.id);
@@ -364,6 +410,18 @@ const OfferManager: React.FC = () => {
                             </div>
 
                             <p className="text-sm text-foreground/90 font-medium mb-2 leading-snug">{offer.description}</p>
+
+                            {offer.url && (
+                                <a
+                                    href={offer.url}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-1 -mt-1 mb-2 text-[11px] text-muted-foreground hover:text-foreground transition-colors"
+                                >
+                                    <ExternalLink className="w-3 h-3" />
+                                    Open offer
+                                </a>
+                            )}
 
                             <div className="text-xs text-muted-foreground mb-3 line-clamp-2 leading-relaxed" title={offer.terms}>
                                 <Info className="w-3 h-3 inline mr-1 mb-0.5" />

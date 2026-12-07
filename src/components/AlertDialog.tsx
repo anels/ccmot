@@ -2,6 +2,7 @@ import React from 'react';
 import { CheckCircle2, AlertCircle, X, Info, AlertTriangle } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { useDialogLayer } from '../hooks/useDialogLayer';
+import { useFocusTrap } from '../hooks/useFocusTrap';
 
 interface AlertDialogProps {
     isOpen: boolean;
@@ -19,6 +20,7 @@ export const AlertDialog: React.FC<AlertDialogProps> = ({
     variant = 'info'
 }) => {
     useDialogLayer(isOpen, onClose);
+    const panelRef = useFocusTrap<HTMLDivElement>(isOpen);
 
     if (!isOpen) return null;
 
@@ -41,7 +43,7 @@ export const AlertDialog: React.FC<AlertDialogProps> = ({
     return (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-foreground/40 animate-in fade-in duration-100">
             <div className="absolute inset-0" onClick={onClose} aria-hidden />
-            <div className="relative bg-card rounded-lg border border-border shadow-2xl shadow-foreground/10 w-full max-w-md overflow-hidden animate-in zoom-in-95 duration-100">
+            <div ref={panelRef} className="relative bg-card rounded-lg border border-border shadow-2xl shadow-foreground/10 w-full max-w-md overflow-hidden animate-in zoom-in-95 duration-100">
                 <div className="p-5">
                     <div className="flex items-start gap-3">
                         <div className={cn("p-2 rounded-md shrink-0", iconTint)}>

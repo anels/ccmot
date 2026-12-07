@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import type { CreditCard, Offer, AppData, OfferStatus, CardType, Reward } from '../types';
 import { v4 as uuidv4 } from 'uuid';
-import { api } from '../api/client';
+import { api, decodeAppData } from '../api/client';
 import { upgradeBackup } from './backup';
 import { DEFAULT_CARD_TYPE_COLOR } from './constants';
 import { resolveCards } from './utils';
@@ -49,10 +49,15 @@ interface AppState extends AppData {
 
     // Rewards
     addReward: (reward: RewardInput) => Promise<WriteResult>;
+    updateReward: (id: string, updates: Partial<Reward>) => Promise<WriteResult>;
     deleteReward: (id: string) => Promise<WriteResult>;
 }
 
 const errorDetail = (error: unknown) => error instanceof Error && error.message ? error.message : 'Unknown error';
+
+// The last rows the server answered with, as the database stores them, for an
+// export that round-trips without the decode defaults written back in.
+let lastRawData: AppData | null = null;
 
 export const useStore = create<AppState>((set, get) => {
     // The one path every single change takes: send it, apply it once the server
@@ -89,7 +94,9 @@ export const useStore = create<AppState>((set, get) => {
         initialize: async () => {
             set({ isLoading: true, error: null });
             try {
-                const data = await api.getInitialData();
+                const raw = await api.getRawInitialData();
+                lastRawData = raw;
+                const data = decodeAppData(raw);
 
                 set({
                     ...data,
@@ -105,7 +112,9 @@ export const useStore = create<AppState>((set, get) => {
 
         refetchData: async () => {
             try {
-                set(await api.getInitialData());
+                const raw = await api.getRawInitialData();
+                lastRawData = raw;
+                set(decodeAppData(raw));
             } catch (error) {
                 console.error('Failed to refetch data:', error);
             }
@@ -196,6 +205,12 @@ export const useStore = create<AppState>((set, get) => {
         },
 
         exportData: () => {
+            // The server's own rows keep empty categories and units empty, so an
+            // export re-imports as exactly what was there. Before the first load
+            // succeeds there is nothing raw, so the decoded state stands in.
+            if (lastRawData) {
+                return lastRawData;
+            }
             const state = get();
             return {
                 cards: state.cards,
@@ -236,6 +251,10 @@ export const useStore = create<AppState>((set, get) => {
             })),
 
         // Rewards
+        updateReward: async (id, updates) => write('Failed to update reward',
+            () => api.updateReward(id, updates),
+            state => ({ rewards: state.rewards.map(r => (r.id === id ? { ...r, ...updates } : r)) })),
+
         addReward: async (reward) => {
             const id = reward.id || uuidv4();
             const newReward: Reward = {

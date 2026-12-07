@@ -6,9 +6,15 @@ import { formatReward } from './utils';
 
 export type TrackedItem = TrackedOffer & { offer: Offer; card: CreditCard; state: TrackedOfferState };
 
+// Values of different units cannot be compared (1000 points is not more than
+// 5%), so a list of mixed rewards ranks by unit first, best value within it.
+const UNIT_ORDER: Record<Reward['rewardUnit'], number> = { '%': 0, x: 1, points: 2 };
+export const byBestReward = (a: Reward, b: Reward) =>
+    UNIT_ORDER[a.rewardUnit] - UNIT_ORDER[b.rewardUnit] || b.rewardValue - a.rewardValue;
+
 export type CategorySection = {
     category: string;
-    /** Best rate first. */
+    /** Best first, one unit at a time: percents, then multipliers, then points. */
     rewards: (Reward & { cardType: CardType })[];
     active: TrackedItem[];
 };
@@ -69,7 +75,7 @@ export function buildDashboardView(data: AppData, filter: DashboardFilter, today
                 const cardType = typesById.get(reward.cardTypeId);
                 return cardType ? [{ ...reward, cardType }] : [];
             })
-            .sort((a, b) => b.rewardValue - a.rewardValue);
+            .sort(byBestReward);
         const active = withStatus(matching, 'Added').filter(item => item.offer.category === category);
 
         if (searchTerm) {
