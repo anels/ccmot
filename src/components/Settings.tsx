@@ -21,7 +21,6 @@ const Settings: React.FC = () => {
     const { theme, setTheme } = useTheme();
     const fileInputRef = useRef<HTMLInputElement>(null);
     
-    // State for custom dialogs
     const [confirmImport, setConfirmImport] = useState<PendingImport | null>(null);
     const [alertState, setAlertState] = useState<{
         isOpen: boolean;
@@ -47,7 +46,6 @@ const Settings: React.FC = () => {
             try {
                 const json = event.target?.result as string;
                 const data = JSON.parse(json);
-                // Validate required arrays exist
                 const hasRequiredArrays = Array.isArray(data.cards) && Array.isArray(data.offers) && Array.isArray(data.trackedOffers);
                 const hasValidOptionalArrays = (data.cardTypes === undefined || Array.isArray(data.cardTypes))
                     && (data.rewards === undefined || Array.isArray(data.rewards));
@@ -63,7 +61,6 @@ const Settings: React.FC = () => {
             }
         };
         reader.readAsText(file);
-        // Reset input
         if (fileInputRef.current) fileInputRef.current.value = '';
     };
 

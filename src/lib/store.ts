@@ -14,7 +14,6 @@ export type WriteResult = { ok: true } | { ok: false; error: string };
 export type CreateResult = { ok: true; id: string } | { ok: false; error: string };
 
 interface AppState extends AppData {
-    // Initialization
     isLoading: boolean;
     error: string | null;
     initialize: () => Promise<void>;
@@ -42,12 +41,10 @@ interface AppState extends AppData {
     importData: (data: Partial<AppData>) => Promise<WriteResult>;
     exportData: () => AppData;
 
-    // Card Types
     addCardType: (cardType: Omit<CardType, 'id'>) => Promise<CreateResult>;
     updateCardType: (id: string, updates: Partial<CardType>) => Promise<WriteResult>;
     deleteCardType: (id: string) => Promise<WriteResult>;
 
-    // Rewards
     addReward: (reward: RewardInput) => Promise<WriteResult>;
     updateReward: (id: string, updates: Partial<Reward>) => Promise<WriteResult>;
     deleteReward: (id: string) => Promise<WriteResult>;
@@ -221,7 +218,6 @@ export const useStore = create<AppState>((set, get) => {
             };
         },
 
-        // Card Types
         addCardType: async (cardType) => {
             const id = uuidv4();
             const newCardType = { ...cardType, id };
@@ -249,7 +245,6 @@ export const useStore = create<AppState>((set, get) => {
                 rewards: state.rewards.filter(r => r.cardTypeId !== id),
             })),
 
-        // Rewards
         updateReward: async (id, updates) => write('Failed to update reward',
             () => api.updateReward(id, updates),
             state => ({ rewards: state.rewards.map(r => (r.id === id ? { ...r, ...updates } : r)) })),
