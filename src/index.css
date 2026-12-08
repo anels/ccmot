@@ -16,7 +16,6 @@
     --popover: 0 0% 100%;
     --popover-foreground: 240 6% 10%;
 
-    /* Ink-black primary action */
     --primary: 240 6% 10%;           /* #18181B */
     --primary-foreground: 0 0% 99%;
 
@@ -32,7 +31,6 @@
     --destructive: 0 72% 45%;        /* red-700 */
     --destructive-foreground: 0 0% 99%;
 
-    /* Semantic gain/loss/info */
     --gain: 142 71% 29%;             /* emerald-700 */
     --gain-foreground: 0 0% 99%;
     --gain-soft: 142 60% 94%;        /* emerald-50 */
@@ -231,12 +229,10 @@
     @apply text-xs font-medium tabular-nums;
 }
 
-/* Status dot */
 .dot {
     @apply inline-block w-1.5 h-1.5 rounded-full shrink-0;
 }
 
-/* Scrollbar - thin and inky */
 ::-webkit-scrollbar {
     width: 10px;
     height: 10px;

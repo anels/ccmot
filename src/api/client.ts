@@ -69,27 +69,23 @@ export const api = {
     )),
     deleteCard: (id: string) => fetchJson(`/cards/${id}`, deleteRequest),
 
-    // Offers
     // The offer and the cards that track it, saved together.
     saveOffer: (offer: Offer, cards: SaveOfferCards) => fetchJson<{ data: { offer: Offer; trackedOffers: TrackedOffer[] } }>(
         `/offers/${offer.id}/with-cards`, jsonRequest('PUT', { offer, ...cards })
     ).then(({ data }) => ({ data: { ...data, offer: decodeOffer(data.offer) } })),
     deleteOffer: (id: string) => fetchJson(`/offers/${id}`, deleteRequest),
 
-    // Tracked Offers
     addTrackedOffer: (trackedOffer: { id: string, offerId: string, cardId: string, status: string, dateAdded: string }) =>
         fetchJson('/tracked-offers', jsonRequest('POST', trackedOffer)),
     updateTrackedOfferStatus: (id: string, status: OfferStatus) =>
         fetchJson(`/tracked-offers/${id}`, jsonRequest('PUT', { status })),
     deleteTrackedOffer: (id: string) => fetchJson(`/tracked-offers/${id}`, deleteRequest),
 
-    // Card Types
     addCardType: (cardType: CardType) => fetchJson('/card-types', jsonRequest('POST', cardType)),
     updateCardType: (id: string, updates: Partial<CardType>) =>
         fetchJson(`/card-types/${id}`, jsonRequest('PUT', updates)),
     deleteCardType: (id: string) => fetchJson(`/card-types/${id}`, deleteRequest),
 
-    // Rewards
     addReward: (reward: Reward) => fetchJson('/rewards', jsonRequest('POST', reward)),
     updateReward: (id: string, updates: Partial<Reward>) =>
         fetchJson(`/rewards/${id}`, jsonRequest('PUT', updates)),
