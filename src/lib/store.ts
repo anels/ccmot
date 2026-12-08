@@ -225,7 +225,6 @@ export const useStore = create<AppState>((set, get) => {
         addCardType: async (cardType) => {
             const id = uuidv4();
             const newCardType = { ...cardType, id };
-            // Ensure color is present, default if not
             if (!newCardType.color) newCardType.color = DEFAULT_CARD_TYPE_COLOR;
 
             const result = await write('Failed to add card type',
