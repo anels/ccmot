@@ -3,13 +3,14 @@ import { startOfDay } from 'date-fns';
 import { useStore } from '../lib/store';
 import { useCards } from '../hooks/useCards';
 import { ConfirmDialog } from './ConfirmDialog';
-import { Search, Gift, Download, LayoutGrid, ChevronDown, Check, Filter, ArrowUpRight, Clock, Trophy, CalendarX } from 'lucide-react';
+import { Search, Gift, Download, LayoutGrid, ChevronDown, ChevronRight, Check, Filter, ArrowUpRight, Clock, Trophy, CalendarX } from 'lucide-react';
 import { TrackedOfferCard } from './TrackedOfferCard';
+import { HistoryRow } from './HistoryRow';
 import { CatalogOfferCard } from './CatalogOfferCard';
 import { getCategoryColor } from '../lib/constants';
 import { CategoryIcon } from './CategoryIcon';
 import { cn, formatReward } from '../lib/utils';
-import { buildDashboardView, buildOffersExport } from '../lib/dashboard';
+import { buildDashboardView, buildOffersExport, groupByOffer } from '../lib/dashboard';
 import { saveJson } from '../lib/save-file';
 
 const Dashboard: React.FC = () => {
@@ -26,6 +27,9 @@ const Dashboard: React.FC = () => {
     const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
     const [deleteId, setDeleteId] = useState<string | null>(null);
     const [dropdownOpen, setDropdownOpen] = useState(false);
+    // History repeats the category sections in compact form, so it stays
+    // collapsed until asked for.
+    const [historyOpen, setHistoryOpen] = useState(false);
 
     const data = useMemo(
         () => ({ cards, offers, trackedOffers, rewards, cardTypes }),
@@ -276,20 +280,43 @@ const Dashboard: React.FC = () => {
                                 </div>
 
                                 {/* Active offers column */}
-                                <div className="xl:col-span-3">
+                                <div className={activeOffers.length === 0 ? "xl:col-span-4" : "xl:col-span-3"}>
                                     {activeOffers.length > 0 ? (
-                                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                                            {activeOffers.map(item => (
+                                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-2 xl:grid-cols-3 gap-3">
+                                            {groupByOffer(activeOffers).map(group => (
                                                 <TrackedOfferCard
-                                                    key={item.id}
-                                                    item={item}
+                                                    key={group.offer.id}
+                                                    item={group.items[0]}
+                                                    group={group.items}
                                                     onUpdateStatus={updateOfferStatus}
                                                     onDelete={setDeleteId}
                                                 />
                                             ))}
                                         </div>
+                                    ) : relevantRewards.length > 0 ? (
+                                        /* Rewards configured but nothing tracked here: a compact
+                                           strip of the best cards instead of a tall empty box. */
+                                        <div className="flex items-center gap-2 flex-wrap">
+                                            <span className="text-[10px] font-medium uppercase tracking-[0.1em] text-muted-foreground">
+                                                {relevantRewards.length > 1 ? `${relevantRewards.length} rewards` : '1 reward'} · nothing tracked here yet
+                                            </span>
+                                            {relevantRewards.map(reward => (
+                                                <span
+                                                    key={reward.id}
+                                                    title={`${reward.cardType.name} — ${reward.description || 'Base rate'}`}
+                                                    className="inline-flex items-center gap-1.5 bg-card border border-border px-2 py-1 rounded-md"
+                                                >
+                                                    <span className="font-mono text-[11px] font-semibold tabular-nums text-gain">
+                                                        {formatReward(reward.rewardValue, reward.rewardUnit)}
+                                                    </span>
+                                                    <span className="text-[11px] text-muted-foreground max-w-[160px] truncate">
+                                                        {reward.cardType.name}
+                                                    </span>
+                                                </span>
+                                            ))}
+                                        </div>
                                     ) : (
-                                        <div className="px-6 py-10 rounded-md border border-dashed border-border text-center text-muted-foreground bg-muted/20 flex flex-col items-center justify-center gap-2">
+                                        <div className="px-6 py-6 rounded-md border border-dashed border-border text-center text-muted-foreground bg-muted/20 flex flex-col items-center justify-center gap-2">
                                             <Gift className="w-5 h-5 opacity-40" />
                                             <span className="text-xs">No active offers in {category}</span>
                                         </div>
@@ -305,27 +332,51 @@ const Dashboard: React.FC = () => {
                         <p className="text-sm text-muted-foreground">No matches for "{searchTerm}"</p>
                     </div>
                 )}
+
+                {!searchTerm && view.sections.length === 0 && view.catalog.length === 0 && historySections.length === 0 && (
+                    <div className="text-center py-16 border border-dashed border-border rounded-md">
+                        <Gift className="w-6 h-6 mx-auto opacity-40 text-muted-foreground" />
+                        <p className="text-sm font-medium mt-3">Nothing tracked yet</p>
+                        <p className="text-xs text-muted-foreground mt-1">Add an offer on the Offers page, then track it on a card to see it here.</p>
+                    </div>
+                )}
             </div>
 
-            {/* Used, awarded and expired */}
+            {/* Used, awarded and expired, collapsed until asked for: each entry
+                is a compact row, since the full card already shows above. */}
             {historySections.length > 0 && (
-                <div className="space-y-8 border-t border-border pt-8">
-                    {historySections.map(section => (
-                        <section key={section.title} className="animate-slide-up">
-                            <div className="flex items-center gap-2 mb-4">
-                                {section.icon}
-                                <h2 className="text-base font-semibold tracking-tight">{section.title}</h2>
-                                <span className={cn("text-[11px] font-mono tabular-nums px-1.5 py-0.5 rounded", section.countClass)}>
-                                    {section.items.length}
-                                </span>
-                            </div>
-                            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                                {section.items.map((item) => (
-                                    <TrackedOfferCard key={item.id} item={item} onUpdateStatus={updateOfferStatus} onDelete={setDeleteId} />
-                                ))}
-                            </div>
-                        </section>
-                    ))}
+                <div className="border-t border-border pt-4">
+                    <button
+                        onClick={() => setHistoryOpen(open => !open)}
+                        aria-expanded={historyOpen}
+                        className="flex items-center gap-2 w-full text-left group"
+                    >
+                        <ChevronRight className={cn("w-4 h-4 text-muted-foreground transition-transform", historyOpen && "rotate-90")} />
+                        <h2 className="text-base font-semibold tracking-tight">History</h2>
+                        <span className="text-[11px] font-mono tabular-nums text-muted-foreground bg-muted px-1.5 py-0.5 rounded">
+                            {view.used.length + view.awarded.length + view.expired.length}
+                        </span>
+                    </button>
+                    {historyOpen && (
+                        <div className="mt-4 space-y-6">
+                            {historySections.map(section => (
+                                <section key={section.title} className="animate-slide-up">
+                                    <div className="flex items-center gap-2 mb-2">
+                                        {section.icon}
+                                        <h3 className="text-sm font-semibold text-muted-foreground">{section.title}</h3>
+                                        <span className={cn("text-[11px] font-mono tabular-nums px-1.5 py-0.5 rounded", section.countClass)}>
+                                            {section.items.length}
+                                        </span>
+                                    </div>
+                                    <div className="space-y-1.5">
+                                        {section.items.map((item) => (
+                                            <HistoryRow key={item.id} item={item} onUpdateStatus={updateOfferStatus} onDelete={setDeleteId} />
+                                        ))}
+                                    </div>
+                                </section>
+                            ))}
+                        </div>
+                    )}
                 </div>
             )}
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AppData, Offer, OfferStatus, TrackedOffer } from '../types';
-import { buildDashboardView, buildOffersExport, type DashboardFilter } from './dashboard';
+import { buildDashboardView, buildOffersExport, groupByOffer, type DashboardFilter } from './dashboard';
 
 const today = new Date(2030, 0, 31, 15, 0, 0);
 
@@ -138,5 +138,34 @@ describe('buildOffersExport', () => {
             merchant: 'live', category: 'Shopping', offer: 'Spend $100, get $20', terms: '',
             card: 'Everyday (Amex ...1234)', expires: '2030-02-28',
         }]);
+    });
+});
+
+describe('groupByOffer', () => {
+    const asItems = (input: AppData) => view(input).sections.flatMap(section => section.active);
+
+    it('keeps a single tracked entry as its own group', () => {
+        const groups = groupByOffer(asItems(data({ offers: [offer('o1')], trackedOffers: [tracked('t1', 'o1')] })));
+        expect(groups).toHaveLength(1);
+        expect(groups[0].items).toHaveLength(1);
+    });
+
+    it('merges entries of the same offer tracked on different cards', () => {
+        const input = data({
+            cards: [
+                { id: 'c1', name: 'Everyday', issuer: 'Amex', last4: '1234', color: '#000000' },
+                { id: 'c2', name: 'Travel', issuer: 'Chase', last4: '5678', color: '#111111' },
+            ],
+            offers: [offer('o1')],
+            trackedOffers: [tracked('t1', 'o1'), { ...tracked('t2', 'o1'), cardId: 'c2' }],
+        });
+        const groups = groupByOffer(asItems(input));
+        expect(groups).toHaveLength(1);
+        expect(groups[0].items.map(item => item.id)).toEqual(['t1', 't2']);
+    });
+
+    it('keeps different offers apart', () => {
+        const input = data({ offers: [offer('o1'), offer('o2')], trackedOffers: [tracked('t1', 'o1'), tracked('t2', 'o2')] });
+        expect(groupByOffer(asItems(input))).toHaveLength(2);
     });
 });

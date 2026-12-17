@@ -6,6 +6,20 @@ import { formatReward } from './utils';
 
 export type TrackedItem = TrackedOffer & { offer: Offer; card: CreditCard; state: TrackedOfferState };
 
+/** Tracked entries sharing one offer, for rendering a single card per offer. */
+export type TrackedGroup = { offer: Offer; items: TrackedItem[] };
+
+/** Group tracked entries by their offer, first-seen order kept. */
+export const groupByOffer = (items: TrackedItem[]): TrackedGroup[] => {
+    const groups = new Map<string, TrackedGroup>();
+    for (const item of items) {
+        const group = groups.get(item.offer.id);
+        if (group) group.items.push(item);
+        else groups.set(item.offer.id, { offer: item.offer, items: [item] });
+    }
+    return [...groups.values()];
+};
+
 // Values of different units cannot be compared (1000 points is not more than
 // 5%), so a list of mixed rewards ranks by unit first, best value within it.
 const UNIT_ORDER: Record<Reward['rewardUnit'], number> = { '%': 0, x: 1, points: 2 };
