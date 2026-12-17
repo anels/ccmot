@@ -29,17 +29,20 @@ const StatusPill: React.FC<{ status: OfferStatus }> = ({ status }) => (
     </span>
 );
 
-/** Chip, card name and last four digits, the wallet line every mode shares. */
-const WalletChip: React.FC<{ item: TrackedItem }> = ({ item }) => (
+/** Chip, card name and last four digits, the wallet line every mode shares.
+ *  compact drops the masked-digits prefix for the tight per-row wallet lines. */
+const WalletChip: React.FC<{ item: TrackedItem; compact?: boolean }> = ({ item, compact }) => (
     <>
         <span
             className="w-2.5 h-2.5 rounded-sm shrink-0 ring-1 ring-border"
             style={{ backgroundColor: item.card.color }}
             aria-hidden
         />
-        <span className="font-medium text-foreground/90 truncate">{item.card.name}</span>
-        <span className="text-muted-foreground/50 font-mono">·</span>
-        <span className="font-mono">•••• {item.card.last4}</span>
+        <span className="font-medium text-foreground/90 truncate min-w-0">{item.card.name}</span>
+        <span className={cn("font-mono whitespace-nowrap shrink-0", compact ? "text-muted-foreground" : "text-muted-foreground/50")}>
+            {compact ? `· ${item.card.last4}` : '·'}
+        </span>
+        {!compact && <span className="font-mono whitespace-nowrap shrink-0">•••• {item.card.last4}</span>}
     </>
 );
 
@@ -47,9 +50,10 @@ const WalletChip: React.FC<{ item: TrackedItem }> = ({ item }) => (
 const EntryActions: React.FC<{
     item: TrackedItem;
     small?: boolean;
+    iconOnly?: boolean;
     onUpdateStatus: TrackedOfferCardProps['onUpdateStatus'];
     onDelete: TrackedOfferCardProps['onDelete'];
-}> = ({ item, small, onUpdateStatus, onDelete }) => {
+}> = ({ item, small, iconOnly, onUpdateStatus, onDelete }) => {
     const { next, canReset } = item.state;
     const size = small ? "h-6" : "h-7";
     return (
@@ -63,7 +67,7 @@ const EntryActions: React.FC<{
                     )}
                     title={`Mark as ${next}`}
                 >
-                    {next}
+                    {!iconOnly && next}
                     <ArrowRight className="w-2.5 h-2.5" strokeWidth={2.5} />
                 </button>
             )}
@@ -183,10 +187,10 @@ export const TrackedOfferCard: React.FC<TrackedOfferCardProps> = ({ item, group,
                         {rows.map(row => (
                             <div key={row.id} className="flex items-center gap-2 rounded-md bg-muted/40 border border-border/60 px-2 py-1.5">
                                 <div className="flex items-center gap-2 text-xs min-w-0 flex-1">
-                                    <WalletChip item={row} />
+                                    <WalletChip item={row} compact />
                                 </div>
                                 <StatusPill status={row.state.status} />
-                                <EntryActions item={row} small onUpdateStatus={onUpdateStatus} onDelete={onDelete} />
+                                <EntryActions item={row} small iconOnly onUpdateStatus={onUpdateStatus} onDelete={onDelete} />
                             </div>
                         ))}
                     </div>
