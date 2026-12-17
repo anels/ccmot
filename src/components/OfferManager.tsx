@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { useStore } from '../lib/store';
 import { useCards } from '../hooks/useCards';
 import { useSearch } from '../hooks/useSearch';
@@ -6,14 +6,13 @@ import { ConfirmDialog } from './ConfirmDialog';
 import { Modal } from './Modal';
 import { PageHeader } from './PageHeader';
 import type { Offer } from '../types';
-import { Trash2, Calendar, Info, CreditCard, Edit2, ExternalLink } from 'lucide-react';
-import { format } from 'date-fns';
+import { Trash2, Calendar, Info, CreditCard, Edit2, ExternalLink, ChevronDown } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { formatExpiry, getOfferExpiry, historyLostBy } from '../lib/lifecycle';
 import { useSubmit } from '../hooks/useSubmit';
 import { OFFER_SEARCH_FIELDS } from '../lib/search';
 import { getCategoryColor } from '../lib/constants';
-import { listCategories } from '../lib/categories';
+import { listCategories, similarBuiltin } from '../lib/categories';
 import { CategoryIcon } from './CategoryIcon';
 
 type DateInputWithPicker = HTMLInputElement & {
@@ -36,12 +35,24 @@ const OfferManager: React.FC = () => {
     const [removalWarning, setRemovalWarning] = useState<string | null>(null);
 
     const { searchTerm, setSearchTerm, filteredItems: filteredOffers } = useSearch(offers, OFFER_SEARCH_FIELDS);
+    // Status and category filters sit on top of the search; expired offers sink to the end
+    const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'expired'>('all');
+    const [categoryFilter, setCategoryFilter] = useState<string | null>(null);
+
+    const visibleOffers = useMemo(() => {
+        let list = filteredOffers;
+        if (statusFilter !== 'all') list = list.filter(o => getOfferExpiry(o).isPast === (statusFilter === 'expired'));
+        if (categoryFilter) list = list.filter(o => (o.category || 'Other') === categoryFilter);
+        const byDate = [...list].sort((a, b) => (a.expiryDate || '').localeCompare(b.expiryDate || ''));
+        return [...byDate.filter(o => !getOfferExpiry(o).isPast), ...byDate.filter(o => getOfferExpiry(o).isPast)];
+    }, [filteredOffers, statusFilter, categoryFilter]);
+    const filterCategories = useMemo(() => listCategories(offers, rewards), [offers, rewards]);
 
     const [formData, setFormData] = useState<Omit<Offer, 'id'>>({
         merchantName: '',
         description: '',
         terms: '',
-        expiryDate: format(new Date(), 'yyyy-MM-dd'),
+        expiryDate: '',
         category: 'Shopping', // Default
         url: '',
     });
@@ -62,7 +73,9 @@ const OfferManager: React.FC = () => {
             merchantName: '',
             description: '',
             terms: '',
-            expiryDate: format(new Date(), 'yyyy-MM-dd'),
+            // Left blank: the required check catches a save without a date
+            // rather than a guessed date landing.
+            expiryDate: '',
             category: 'Shopping',
             url: '',
         });
@@ -158,6 +171,47 @@ const OfferManager: React.FC = () => {
                 searchPlaceholder="Search offers..."
             />
 
+            <div className="flex items-center gap-2 flex-wrap mb-4">
+                <div className="flex items-center gap-1 p-0.5 border border-border rounded-md bg-card">
+                    {(['all', 'active', 'expired'] as const).map((status) => (
+                        <button
+                            key={status}
+                            type="button"
+                            onClick={() => setStatusFilter(status)}
+                            className={cn(
+                                "px-2.5 py-1 text-[11px] font-medium rounded-[5px] capitalize transition-colors",
+                                statusFilter === status
+                                    ? "bg-foreground text-background"
+                                    : "text-muted-foreground hover:text-foreground"
+                            )}
+                        >
+                            {status}
+                        </button>
+                    ))}
+                </div>
+                <div className="relative">
+                    <select
+                        value={categoryFilter ?? ''}
+                        onChange={(e) => setCategoryFilter(e.target.value || null)}
+                        className={cn(
+                            "appearance-none text-[11px] font-medium border border-border rounded-md bg-card pl-2.5 pr-7 py-1.5 outline-none cursor-pointer focus:ring-2 focus:ring-ring/40 transition-colors",
+                            !categoryFilter && "text-muted-foreground"
+                        )}
+                    >
+                        <option value="">All categories</option>
+                        {filterCategories.map(cat => (
+                            <option key={cat} value={cat}>{cat}</option>
+                        ))}
+                    </select>
+                    <div className="absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none text-muted-foreground">
+                        <ChevronDown className="w-3 h-3" />
+                    </div>
+                </div>
+                <span className="text-[11px] text-muted-foreground ml-auto font-mono tabular-nums">
+                    {visibleOffers.length} / {offers.length}
+                </span>
+            </div>
+
             <Modal
                 isOpen={isFormOpen}
                 onClose={() => setIsFormOpen(false)}
@@ -230,7 +284,7 @@ const OfferManager: React.FC = () => {
 
                         <div>
                             <label className="block text-[11px] font-medium uppercase tracking-wider text-muted-foreground mb-2">Category</label>
-                            <div className="grid grid-cols-3 gap-1.5">
+                            <div className="flex flex-wrap gap-1.5">
                                 {listCategories(offers, rewards).map((cat) => {
                                     const cc = getCategoryColor(cat);
                                     const active = formData.category === cat;
@@ -240,18 +294,28 @@ const OfferManager: React.FC = () => {
                                             type="button"
                                             onClick={() => setFormData({ ...formData, category: cat })}
                                             className={cn(
-                                                "flex items-center gap-2 p-2 rounded-md border transition-colors text-left",
+                                                "flex items-center gap-2 px-2.5 py-1.5 rounded-md border transition-colors text-left whitespace-nowrap",
                                                 active
                                                     ? cn(cc.tile, cc.text, "ring-1 ring-inset border-transparent", cc.ring)
                                                     : "border-border bg-card hover:bg-accent text-muted-foreground"
                                             )}
                                         >
                                             <CategoryIcon category={cat} className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
-                                            <span className="text-[11px] font-medium truncate">{cat}</span>
+                                            <span className="text-[11px] font-medium">{cat}</span>
                                         </button>
                                     );
                                 })}
                             </div>
+                            {listCategories(offers, rewards)
+                                .map(cat => ({ cat, shadowOf: similarBuiltin(cat) }))
+                                .filter(entry => entry.shadowOf)
+                                .map(({ cat, shadowOf }) => (
+                                    <p key={cat} className="text-[11px] text-muted-foreground">
+                                        <span className="font-medium">&ldquo;{cat}&rdquo;</span> shadows the built-in{' '}
+                                        <span className="font-medium">{shadowOf}</span>. Prefer the built-in so its offers
+                                        group with everything else.
+                                    </p>
+                                ))}
                         </div>
                         <div className="md:col-span-2">
                             <label className="block text-[11px] font-medium uppercase tracking-wider text-muted-foreground mb-1.5">Offer Details</label>
@@ -368,7 +432,7 @@ const OfferManager: React.FC = () => {
             />
 
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                {filteredOffers.map((offer) => {
+                {visibleOffers.map((offer) => {
                     const { isPast } = getOfferExpiry(offer);
 
                     const cc = getCategoryColor(offer.category);
@@ -411,7 +475,7 @@ const OfferManager: React.FC = () => {
 
                             <p className="text-sm text-foreground/90 font-medium mb-2 leading-snug">{offer.description}</p>
 
-                            {offer.url && (
+                            {offer.url && !isPast && (
                                 <a
                                     href={offer.url}
                                     target="_blank"
@@ -423,7 +487,7 @@ const OfferManager: React.FC = () => {
                                 </a>
                             )}
 
-                            <div className="text-xs text-muted-foreground mb-3 line-clamp-2 leading-relaxed" title={offer.terms}>
+                            <div className={cn("text-xs text-muted-foreground mb-3 line-clamp-2 leading-relaxed", !offer.terms && "hidden")} title={offer.terms}>
                                 <Info className="w-3 h-3 inline mr-1 mb-0.5" />
                                 {offer.terms}
                             </div>
@@ -440,6 +504,13 @@ const OfferManager: React.FC = () => {
                         </div>
                     );
                 })}
+
+                {offers.length > 0 && visibleOffers.length === 0 && !isFormOpen && (
+                    <div className="col-span-full py-16 text-center border border-dashed border-border rounded-lg">
+                        <p className="text-sm font-medium">No offers match these filters</p>
+                        <p className="text-xs text-muted-foreground">Try widening the status or category filters.</p>
+                    </div>
+                )}
 
                 {offers.length === 0 && !isFormOpen && (
                     <div className="col-span-full py-16 text-center border border-dashed border-border rounded-lg grid-pattern relative">
