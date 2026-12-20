@@ -8,6 +8,9 @@ interface DialogShellProps {
     onClose: () => void;
     /** The id of the element that names the dialog. */
     labelledBy: string;
+    /** The id of the element that describes it. */
+    describedBy?: string;
+    role?: 'dialog' | 'alertdialog';
     className?: string;
     children: React.ReactNode;
 }
@@ -17,7 +20,15 @@ interface DialogShellProps {
  * through useDialogLayer, the focus trap, and the dialog roles. Callers own
  * only the content inside the panel.
  */
-export const DialogShell: React.FC<DialogShellProps> = ({ isOpen, onClose, labelledBy, className, children }) => {
+export const DialogShell: React.FC<DialogShellProps> = ({
+    isOpen,
+    onClose,
+    labelledBy,
+    describedBy,
+    role = 'dialog',
+    className,
+    children
+}) => {
     useDialogLayer(isOpen, onClose);
     const panelRef = useFocusTrap<HTMLDivElement>(isOpen);
 
@@ -29,9 +40,10 @@ export const DialogShell: React.FC<DialogShellProps> = ({ isOpen, onClose, label
 
             <div
                 ref={panelRef}
-                role="dialog"
+                role={role}
                 aria-modal="true"
                 aria-labelledby={labelledBy}
+                aria-describedby={describedBy}
                 className={cn(
                     "relative z-10 w-full bg-card rounded-lg border border-border shadow-2xl shadow-foreground/10",
                     "overflow-hidden animate-in zoom-in-95 duration-100",

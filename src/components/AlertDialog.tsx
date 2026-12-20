@@ -19,6 +19,7 @@ export const AlertDialog: React.FC<AlertDialogProps> = ({
     variant = 'info'
 }) => {
     const titleId = useId();
+    const messageId = useId();
 
     const Icon =
         variant === 'success' ? CheckCircle2 :
@@ -37,7 +38,7 @@ export const AlertDialog: React.FC<AlertDialogProps> = ({
         "bg-foreground hover:bg-foreground/85 text-background";
 
     return (
-        <DialogShell isOpen={isOpen} onClose={onClose} labelledBy={titleId} className="max-w-md">
+        <DialogShell isOpen={isOpen} onClose={onClose} labelledBy={titleId} describedBy={messageId} role="alertdialog" className="max-w-md">
             <div className="p-5">
                 <div className="flex items-start gap-3">
                     <div className={cn("p-2 rounded-md shrink-0", iconTint)}>
@@ -45,7 +46,7 @@ export const AlertDialog: React.FC<AlertDialogProps> = ({
                     </div>
                     <div className="flex-1 min-w-0">
                         <h3 id={titleId} className="text-sm font-semibold mb-1">{title}</h3>
-                        <p className="text-sm text-muted-foreground leading-relaxed">{message}</p>
+                        <p id={messageId} className="text-sm text-muted-foreground leading-relaxed">{message}</p>
                     </div>
                     <button
                         onClick={onClose}

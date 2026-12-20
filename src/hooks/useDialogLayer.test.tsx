@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
+import { StrictMode } from 'react';
 import { cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useDialogLayer } from './useDialogLayer';
+import { DialogShell } from '../components/DialogShell';
 
 const Dialog = ({ name, isOpen, onClose }: { name: string; isOpen: boolean; onClose: () => void }) => {
     useDialogLayer(isOpen, onClose);
@@ -34,14 +36,43 @@ describe('useDialogLayer', () => {
         rerender(stacked(false, false, closeOuter, closeInner));
     });
 
-    it('locks the body scroll until the last dialog closes', () => {
-        const { rerender } = render(stacked(true, true, () => {}, () => {}));
+    it('restores the scroll it locked, under StrictMode', () => {
+        document.body.style.overflow = 'auto';
+        const { rerender } = render(<StrictMode>{stacked(true, true, () => {}, () => {})}</StrictMode>);
         expect(document.body.style.overflow).toBe('hidden');
 
-        rerender(stacked(true, false, () => {}, () => {}));
+        rerender(<StrictMode>{stacked(true, false, () => {}, () => {})}</StrictMode>);
         expect(document.body.style.overflow).toBe('hidden');
 
-        rerender(stacked(false, false, () => {}, () => {}));
-        expect(document.body.style.overflow).toBe('');
+        rerender(<StrictMode>{stacked(false, false, () => {}, () => {})}</StrictMode>);
+        expect(document.body.style.overflow).toBe('auto');
+        document.body.style.overflow = '';
+    });
+});
+
+describe('DialogShell', () => {
+    const shell = (isOpen: boolean, onClose: () => void) => (
+        <DialogShell isOpen={isOpen} onClose={onClose} labelledBy="title">
+            <h3 id="title">Title</h3>
+        </DialogShell>
+    );
+
+    it('names the panel and closes on Escape and on a backdrop click', () => {
+        const onClose = vi.fn();
+        const { container, getByRole } = render(shell(true, onClose));
+
+        expect(getByRole('dialog', { name: 'Title' }).getAttribute('aria-modal')).toBe('true');
+
+        fireEvent.keyDown(document, { key: 'Escape' });
+        expect(onClose).toHaveBeenCalledTimes(1);
+
+        fireEvent.click(container.querySelector('[aria-hidden="true"]')!);
+        expect(onClose).toHaveBeenCalledTimes(2);
+    });
+
+    it('renders nothing while closed', () => {
+        const { queryByRole } = render(shell(false, () => {}));
+
+        expect(queryByRole('dialog')).toBeNull();
     });
 });

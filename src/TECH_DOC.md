@@ -65,7 +65,7 @@ The backend serves `/api` on `127.0.0.1:3001` (host overridable with `CCMOT_HOST
 
 **Derived state, kept pure.** `src/lib/lifecycle.ts` decides what a tracked offer is now and what may be done with it: an `Added` offer past its date shows as `Expired` and takes no new cards, a `Used` one moves to `Awarded`, `Used` and `Awarded` never expire, and both can go back to `Added`. An expired offer can still be marked `Used`, in case the purchase was in time. `src/lib/dashboard.ts` builds everything the dashboard renders (`buildDashboardView`) and the wallet export (`buildOffersExport`); `Dashboard.tsx` only renders them.
 
-**Dialogs.** `Modal`, `ConfirmDialog` and `AlertDialog` share `src/hooks/useDialogLayer.ts`: one stack of open dialogs drives the body scroll-lock, and Escape goes to the topmost one.
+**Dialogs.** `DialogShell` (`src/components/DialogShell.tsx`) is the one overlay and panel behind `Modal`, `ConfirmDialog` and `AlertDialog`: it uses `src/hooks/useDialogLayer.ts` for the body scroll-lock and Escape to the topmost dialog, traps focus, and carries `role`, `aria-modal`, `aria-labelledby` and `aria-describedby`. `AlertDialog` is an `alertdialog`.
 
 **Theme.** `src/hooks/theme-provider.tsx` stores light, dark or system in localStorage under `vite-ui-theme`.
 
