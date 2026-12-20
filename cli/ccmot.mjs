@@ -23,9 +23,9 @@ const ALIASES = {
 
 // Mirrors the RESOURCES table in server/app.js, so --help can name the fields.
 const FIELDS = {
-    'card-types': ['name', 'issuer', 'color'],
+    'card-types': ['name', 'issuer', 'color', 'image'],
     cards: ['name', 'issuer', 'last4', 'color', 'cardHolder', 'notes', 'cardTypeId'],
-    offers: ['merchantName', 'description', 'terms', 'category', 'expiryDate', 'url'],
+    offers: ['merchantName', 'description', 'terms', 'category', 'expiryDate', 'url', 'logo'],
     'tracked-offers': ['offerId', 'cardId', 'status', 'dateAdded'],
     rewards: ['cardTypeId', 'category', 'rewardValue', 'rewardUnit', 'description'],
 };
@@ -375,8 +375,8 @@ Exit codes: 0 ok, 1 the API rejected the request, 2 not found or ambiguous,
 
 const FIELD_HELP = `Fields per resource (camelCase, as the API stores them):
   cards          name, issuer, last4, color, cardHolder, notes, cardTypeId
-  card-types     name, issuer, color
-  offers         merchantName, description, terms, category, expiryDate, url
+  card-types     name, issuer, color, image
+  offers         merchantName, description, terms, category, expiryDate, url, logo
   tracked-offers offerId, cardId, status, dateAdded
   rewards        cardTypeId, category, rewardValue, rewardUnit, description
 Tracked offer status is one of: ${STATUSES.join(', ')}.`;

@@ -6,12 +6,13 @@ import { cn } from '../lib/utils';
 import { RotateCcw } from 'lucide-react';
 import { useSubmit } from '../hooks/useSubmit';
 import type { WriteResult } from '../lib/store';
+import { ImageField } from './ImageField';
 
 interface CardTypeModalProps {
     isOpen: boolean;
     onClose: () => void;
     // The dialog closes only when the save succeeds.
-    onSave: (data: { name: string; issuer: CardIssuer; color: string }) => Promise<WriteResult>;
+    onSave: (data: { name: string; issuer: CardIssuer; color: string; image?: string }) => Promise<WriteResult>;
     initialData?: CardType;
     title?: string;
 }
@@ -43,7 +44,7 @@ export const CardTypeModal: React.FC<CardTypeModalProps> = ({
 const CardTypeForm: React.FC<{
     initialData?: CardType;
     onClose: () => void;
-    onSave: (data: { name: string; issuer: CardIssuer; color: string }) => Promise<WriteResult>;
+    onSave: (data: { name: string; issuer: CardIssuer; color: string; image?: string }) => Promise<WriteResult>;
 }> = ({ initialData, onClose, onSave }) => {
     const [isSaving, submit] = useSubmit();
     // A save that finishes after this form was closed must not close one opened since
@@ -55,6 +56,7 @@ const CardTypeForm: React.FC<{
     const [name, setName] = useState(initialData?.name ?? '');
     const [issuer, setIssuer] = useState<CardIssuer>(initialData?.issuer ?? 'Amex');
     const [color, setColor] = useState(initialData?.color || ISSUER_COLORS[initialData?.issuer ?? 'Amex']);
+    const [image, setImage] = useState<string | undefined>(initialData?.image);
 
     const handleIssuerChange = (newIssuer: CardIssuer) => {
         setIssuer(newIssuer);
@@ -65,7 +67,7 @@ const CardTypeForm: React.FC<{
         e.preventDefault();
         if (!name) return;
         submit(async () => {
-            const result = await onSave({ name, issuer, color });
+            const result = await onSave({ name, issuer, color, image });
             if (result.ok && isMounted.current) onClose();
         });
     };
@@ -132,6 +134,14 @@ const CardTypeForm: React.FC<{
                         </button>
                     </div>
                 </div>
+
+                <ImageField
+                    label="Card Image"
+                    value={image}
+                    onChange={setImage}
+                    hint="Optional. PNG, JPEG or WebP; resized to 512 px."
+                    previewClassName="w-24 aspect-[1.586]"
+                />
 
                 <div className="flex justify-end gap-2 pt-4 border-t border-border">
                     <button

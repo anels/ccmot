@@ -47,7 +47,7 @@ describe('openDatabase', () => {
     it('creates the schema in a new file', () => {
         const db = openDatabase(dbPath);
 
-        expect(db.pragma('user_version', { simple: true })).toBe(1);
+        expect(db.pragma('user_version', { simple: true })).toBe(2);
         expect(db.prepare('SELECT COUNT(*) FROM cards').pluck().get()).toBe(0);
         expect(fs.existsSync(`${dbPath}.v0.bak`)).toBe(false);
         db.close();
@@ -127,8 +127,29 @@ describe('openDatabase', () => {
         openDatabase(dbPath).close();
         const db = openDatabase(dbPath);
 
-        expect(db.pragma('user_version', { simple: true })).toBe(1);
+        expect(db.pragma('user_version', { simple: true })).toBe(2);
         expect(fs.existsSync(`${dbPath}.v1.bak`)).toBe(false);
+        db.close();
+    });
+
+    it('adds the image columns to a version 1 database and keeps its rows', () => {
+        const old = new Database(dbPath);
+        old.exec(`
+            CREATE TABLE card_types (id TEXT PRIMARY KEY, name TEXT NOT NULL, issuer TEXT NOT NULL, color TEXT NOT NULL);
+            CREATE TABLE offers (id TEXT PRIMARY KEY, merchantName TEXT NOT NULL, description TEXT NOT NULL, terms TEXT,
+                category TEXT NOT NULL, expiryDate TEXT, url TEXT);
+            INSERT INTO card_types VALUES ('t1', 'Gold', 'Amex', '#52525B');
+            INSERT INTO offers VALUES ('o1', 'Best Buy', 'Spend $100', '', 'Shopping', '2030-01-31', 'https://example.com');
+            PRAGMA user_version = 1;
+        `);
+        old.close();
+
+        const db = openDatabase(dbPath);
+
+        expect(db.pragma('user_version', { simple: true })).toBe(2);
+        expect(db.prepare('SELECT id, image FROM card_types').get()).toEqual({ id: 't1', image: null });
+        expect(db.prepare('SELECT id, logo FROM offers').get()).toEqual({ id: 'o1', logo: null });
+        expect(fs.existsSync(`${dbPath}.v1.bak`)).toBe(true);
         db.close();
     });
 });

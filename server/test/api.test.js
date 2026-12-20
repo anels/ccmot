@@ -6,9 +6,9 @@ const request = require('supertest');
 const { openDatabase } = require('../db');
 const { createApp } = require('../app');
 
-const cardType = { id: 't1', name: 'Gold', issuer: 'Amex', color: '#52525B' };
+const cardType = { id: 't1', name: 'Gold', issuer: 'Amex', color: '#52525B', image: null };
 const card = { id: 'c1', name: 'Gold', issuer: 'Amex', last4: '1234', color: '#52525B', cardTypeId: 't1' };
-const offer = { id: 'o1', merchantName: 'Best Buy', description: 'Spend $100, get $20', terms: '', category: 'Shopping', expiryDate: '2030-01-31', url: 'https://example.com/o1' };
+const offer = { id: 'o1', merchantName: 'Best Buy', description: 'Spend $100, get $20', terms: '', category: 'Shopping', expiryDate: '2030-01-31', url: 'https://example.com/o1', logo: null };
 const tracked = { id: 'x1', offerId: 'o1', cardId: 'c1', status: 'Added', dateAdded: '2029-12-01T00:00:00.000Z' };
 const reward = { id: 'r1', cardTypeId: 't1', category: 'Dining', rewardValue: 4, rewardUnit: '%', description: '' };
 
@@ -94,11 +94,14 @@ describe('validation', () => {
         ['offers', 'url', 'java\nscript:alert(1)', 'url must be an http(s) link'],
         ['offers', 'url', '\u0001javascript:alert(1)', 'url must be an http(s) link'],
         ['offers', 'url', 123, 'url must be an http(s) link'],
+        ['offers', 'logo', 'data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=', 'logo must be a png, jpeg or webp data URL no larger than 512 KiB'],
+        ['offers', 'logo', 'https://example.com/logo.png', 'logo must be a png, jpeg or webp data URL no larger than 512 KiB'],
+        ['cardTypes', 'image', 'data:image/gif;base64,R0lGODlhAQABAAAAACw=', 'image must be a png, jpeg or webp data URL no larger than 512 KiB'],
         ['trackedOffers', 'status', 'used', 'status must be one of Added, Used, Awarded, Expired'],
         ['trackedOffers', 'status', null, 'status must be one of Added, Used, Awarded, Expired'],
         ['cards', 'name', '', 'name is required'],
     ];
-    const paths = { offers: 'offers', trackedOffers: 'tracked-offers', cards: 'cards' };
+    const paths = { offers: 'offers', cardTypes: 'card-types', trackedOffers: 'tracked-offers', cards: 'cards' };
 
     it.each(invalid)('rejects an update of %s with a bad %s (%s)', async (key, field, value, problem) => {
         await seed();
@@ -141,6 +144,40 @@ describe('validation', () => {
     it.each(['', null, 'https://shop.example/offer', 'www.shop.example/offer'])('accepts the offer link %s', async (url) => {
         await seed();
         await api.put('/api/offers/o1').send({ url }).expect(200);
+    });
+});
+
+describe('images', () => {
+    const image = 'data:image/png;base64,iVBORw0KGgo=';
+
+    it('keeps a card image and an offer logo through save, export and import', async () => {
+        await seed();
+        await api.put('/api/card-types/t1').send({ image }).expect(200);
+        await api.put('/api/offers/o1').send({ logo: image }).expect(200);
+
+        const data = await initialData();
+        expect(data.cardTypes[0].image).toBe(image);
+        expect(data.offers[0].logo).toBe(image);
+
+        await api.post('/api/import').send(data).expect(200);
+        const again = await initialData();
+        expect(again.cardTypes[0].image).toBe(image);
+        expect(again.offers[0].logo).toBe(image);
+    });
+
+    it('accepts an image exactly at the size cap', async () => {
+        await seed();
+        const exact = `data:image/png;base64,${Buffer.alloc(512 * 1024).toString('base64')}`;
+
+        await api.put('/api/offers/o1').send({ logo: exact }).expect(200);
+    });
+
+    it('rejects an image over the size cap', async () => {
+        await seed();
+        const big = `data:image/png;base64,${Buffer.alloc(512 * 1024 + 1).toString('base64')}`;
+        const { body } = await api.put('/api/offers/o1').send({ logo: big }).expect(400);
+
+        expect(body.error).toBe('offers[o1]: logo must be a png, jpeg or webp data URL no larger than 512 KiB');
     });
 });
 

@@ -42,6 +42,18 @@ function isOfferUrl(value) {
     return !scheme || ['http', 'https'].includes(scheme[1].toLowerCase());
 }
 
+// Empty, or a png/jpeg/webp data URL under the cap. SVG can carry script, and an
+// http(s) link would make the browser fetch it, so neither is accepted.
+const IMAGE_DATA_URL = /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/]+={0,2})$/;
+const MAX_IMAGE_BYTES = 512 * 1024;
+const IMAGE_PROBLEM = 'must be a png, jpeg or webp data URL no larger than 512 KiB';
+function isImage(value) {
+    if (value === null || value === '') return true;
+    if (typeof value !== 'string') return false;
+    const match = IMAGE_DATA_URL.exec(value);
+    return Boolean(match) && Buffer.byteLength(match[2], 'base64') <= MAX_IMAGE_BYTES;
+}
+
 // Today as YYYY-MM-DD in the server's local time.
 function todayStamp() {
     const now = new Date();
@@ -70,8 +82,9 @@ function assertTrackable(expiryDate, offerId) {
 const RESOURCES = [
     {
         key: 'cardTypes', path: 'card-types', table: 'card_types',
-        columns: ['name', 'issuer', 'color'],
+        columns: ['name', 'issuer', 'color', 'image'],
         required: ['name', 'color'],
+        checks: { image: { test: isImage, expected: IMAGE_PROBLEM } },
         // Cards keep the look their type gave them once it is gone.
         beforeDelete: `
             UPDATE cards SET issuer = COALESCE(NULLIF(type.issuer, ''), cards.issuer),
@@ -89,11 +102,12 @@ const RESOURCES = [
     },
     {
         key: 'offers', path: 'offers', table: 'offers',
-        columns: ['merchantName', 'description', 'terms', 'category', 'expiryDate', 'url'],
+        columns: ['merchantName', 'description', 'terms', 'category', 'expiryDate', 'url', 'logo'],
         required: ['merchantName', 'description'],
         checks: {
             expiryDate: { test: isOfferDate, expected: 'must be a date as YYYY-MM-DD' },
             url: { test: isOfferUrl, expected: 'must be an http(s) link' },
+            logo: { test: isImage, expected: IMAGE_PROBLEM },
         },
     },
     {

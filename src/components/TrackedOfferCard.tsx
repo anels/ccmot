@@ -6,7 +6,7 @@ import { cn, isSafeOfferUrl } from '../lib/utils';
 import type { TrackedItem } from '../lib/dashboard';
 import { getOfferExpiry } from '../lib/lifecycle';
 import { STATUS_COLORS, STATUS_DOT, getCategoryColor } from '../lib/constants';
-import { CategoryIcon } from './CategoryIcon';
+import { EntityThumb } from './EntityThumb';
 
 interface TrackedOfferCardProps {
     item: TrackedItem;
@@ -33,11 +33,19 @@ const StatusPill: React.FC<{ status: OfferStatus }> = ({ status }) => (
  *  compact drops the masked-digits prefix for the tight per-row wallet lines. */
 const WalletChip: React.FC<{ item: TrackedItem; compact?: boolean }> = ({ item, compact }) => (
     <>
-        <span
-            className="w-2.5 h-2.5 rounded-sm shrink-0 ring-1 ring-border"
-            style={{ backgroundColor: item.card.color }}
-            aria-hidden
-        />
+        {item.card.image ? (
+            <img
+                src={item.card.image}
+                alt=""
+                className="w-2.5 h-2.5 rounded-sm shrink-0 ring-1 ring-border object-cover"
+            />
+        ) : (
+            <span
+                className="w-2.5 h-2.5 rounded-sm shrink-0 ring-1 ring-border"
+                style={{ backgroundColor: item.card.color }}
+                aria-hidden
+            />
+        )}
         <span className="font-medium text-foreground/90 truncate min-w-0">{item.card.name}</span>
         <span className={cn("font-mono whitespace-nowrap shrink-0", compact ? "text-muted-foreground" : "text-muted-foreground/50")}>
             {compact ? `· ${item.card.last4}` : '·'}
@@ -128,14 +136,11 @@ export const TrackedOfferCard: React.FC<TrackedOfferCardProps> = ({ item, group,
                 {/* Top row: icon tile + merchant + status */}
                 <div className="flex items-start justify-between gap-3 mb-3">
                     <div className="flex items-start gap-2.5 min-w-0 flex-1">
-                        <div
-                            className={cn(
-                                "w-8 h-8 rounded-md flex items-center justify-center shrink-0",
-                                isExpired ? "bg-muted text-muted-foreground" : catColor.tile,
-                            )}
-                        >
-                            <CategoryIcon category={item.offer.category} className="w-4 h-4" strokeWidth={2} />
-                        </div>
+                        <EntityThumb
+                            name={item.offer.merchantName}
+                            image={item.offer.logo}
+                            className={cn("w-8 h-8 rounded-md text-xs shrink-0", isExpired && "opacity-60")}
+                        />
                         <div className="min-w-0 flex-1">
                             <h3
                                 className={cn(

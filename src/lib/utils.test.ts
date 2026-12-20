@@ -52,6 +52,12 @@ describe('resolveCards', () => {
         expect(resolveCards([card], [type])).toEqual([{ ...card, issuer: 'Amex', color: '#B8860B' }]);
     });
 
+    it('takes the picture from the card type', () => {
+        const withImage = { ...type, image: 'data:image/png;base64,iVBORw0KGgo=' };
+
+        expect(resolveCards([card], [withImage])[0].image).toBe(withImage.image);
+    });
+
     it('keeps the values of a card that its type leaves empty', () => {
         const blank = { ...type, issuer: '' as never, color: '' };
 

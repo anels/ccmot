@@ -19,6 +19,7 @@ function decode<T>(row: T, empty: Partial<T>): T {
 }
 
 const decodeCard = (row: CreditCard) => decode(row, { cardHolder: '', notes: '' });
+const decodeCardType = (row: CardType) => decode(row, {});
 // The database allows an empty category and unit. An offer without a category
 // would be in no dashboard section, and a reward without a unit reads as percent.
 const decodeOffer = (row: Offer): Offer => {
@@ -34,6 +35,7 @@ export const decodeAppData = (data: AppData): AppData => ({
     ...data,
     cards: data.cards.map(decodeCard),
     offers: data.offers.map(decodeOffer),
+    cardTypes: data.cardTypes.map(decodeCardType),
     rewards: data.rewards.map(decodeReward),
 });
 
@@ -71,7 +73,11 @@ export const api = {
 
     // The offer and the cards that track it, saved together.
     saveOffer: (offer: Offer, cards: SaveOfferCards) => fetchJson<{ data: { offer: Offer; trackedOffers: TrackedOffer[] } }>(
-        `/offers/${offer.id}/with-cards`, jsonRequest('PUT', { offer, ...cards })
+        `/offers/${offer.id}/with-cards`, jsonRequest('PUT', {
+            // JSON drops undefined, so send null to clear the logo.
+            offer: 'logo' in offer ? { ...offer, logo: offer.logo ?? null } : offer,
+            ...cards,
+        })
     ).then(({ data }) => ({ data: { ...data, offer: decodeOffer(data.offer) } })),
     deleteOffer: (id: string) => fetchJson(`/offers/${id}`, deleteRequest),
 
@@ -83,7 +89,10 @@ export const api = {
 
     addCardType: (cardType: CardType) => fetchJson('/card-types', jsonRequest('POST', cardType)),
     updateCardType: (id: string, updates: Partial<CardType>) =>
-        fetchJson(`/card-types/${id}`, jsonRequest('PUT', updates)),
+        fetchJson(`/card-types/${id}`, jsonRequest('PUT',
+            // JSON drops undefined, so send null to clear the image.
+            'image' in updates ? { ...updates, image: updates.image ?? null } : updates
+        )),
     deleteCardType: (id: string) => fetchJson(`/card-types/${id}`, deleteRequest),
 
     addReward: (reward: Reward) => fetchJson('/rewards', jsonRequest('POST', reward)),

@@ -52,6 +52,7 @@ const CardManager: React.FC = () => {
     const formSession = useRef(0);
     // A type deleted since it was picked cannot be saved, and the list no longer shows it
     const cardTypeId = cardTypes.some(t => t.id === formData.cardTypeId) ? formData.cardTypeId : undefined;
+    const selectedTypeImage = cardTypes.find(t => t.id === cardTypeId)?.image;
 
     const resetForm = () => {
         formSession.current += 1;
@@ -103,7 +104,7 @@ const CardManager: React.FC = () => {
         }
     };
 
-    const handleCreateTypeSave = async (data: { name: string; issuer: CardIssuer; color: string }) => {
+    const handleCreateTypeSave = async (data: { name: string; issuer: CardIssuer; color: string; image?: string }) => {
         const session = formSession.current;
         const result = await addCardType(data);
         if (result.ok && session === formSession.current) {
@@ -316,8 +317,14 @@ const CardManager: React.FC = () => {
                                     <label className="block text-[11px] font-medium uppercase tracking-wider text-muted-foreground mb-1.5 opacity-0 md:opacity-100">Card Preview</label>
                                     <div className="p-6 border border-border/70 rounded-md bg-muted/30 flex-1 flex flex-col items-center justify-center min-h-[300px]">
                                         <div className="relative overflow-hidden rounded-xl shadow-2xl transition-all w-80 h-52 flex flex-col justify-between p-6 transform hover:scale-105 duration-300"
-                                            style={{ backgroundColor: formData.color, color: getReadableTextColor(formData.color) }}
+                                            style={{ backgroundColor: formData.color, color: selectedTypeImage ? '#FFFFFF' : getReadableTextColor(formData.color) }}
                                         >
+                                            {selectedTypeImage && (
+                                                <>
+                                                    <img src={selectedTypeImage} alt="" className="absolute inset-0 w-full h-full object-cover" />
+                                                    <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-black/10 to-black/30" />
+                                                </>
+                                            )}
                                             <div className="absolute top-0 right-0 p-32 bg-white/5 rounded-full blur-3xl -mr-16 -mt-16 pointer-events-none"></div>
                                             <div className="absolute bottom-0 left-0 p-32 bg-black/10 rounded-full blur-3xl -ml-16 -mb-16 pointer-events-none"></div>
 
@@ -378,8 +385,14 @@ const CardManager: React.FC = () => {
                             <div key={card.id} className="relative group overflow-hidden rounded-lg border border-border bg-card text-card-foreground transition-colors hover:border-foreground/30">
                                 <div
                                     className="h-32 p-4 flex flex-col justify-between relative overflow-hidden"
-                                    style={{ backgroundColor: card.color, color: getReadableTextColor(card.color) }}
+                                    style={{ backgroundColor: card.color, color: card.image ? '#FFFFFF' : getReadableTextColor(card.color) }}
                                 >
+                                    {card.image && (
+                                        <>
+                                            <img src={card.image} alt="" className="absolute inset-0 w-full h-full object-cover" />
+                                            <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-black/10 to-black/30" />
+                                        </>
+                                    )}
                                     <div className="absolute top-0 right-0 p-20 bg-white/5 rounded-full blur-2xl -mr-10 -mt-10 pointer-events-none"></div>
                                     <div className="absolute bottom-0 left-0 p-20 bg-black/10 rounded-full blur-2xl -ml-10 -mb-10 pointer-events-none"></div>
 

@@ -17,13 +17,13 @@ Five tables, camelCase columns end to end (database, API, frontend types). `?` m
 
 | Table | Columns |
 |---|---|
-| `card_types` | id, name, issuer, color |
+| `card_types` | id, name, issuer, color, image? |
 | `cards` | id, name, issuer, last4, color, cardHolder?, notes?, cardTypeId? |
-| `offers` | id, merchantName, description, terms?, category, expiryDate?, url? |
+| `offers` | id, merchantName, description, terms?, category, expiryDate?, url?, logo? |
 | `tracked_offers` | id, offerId, cardId, status, dateAdded; UNIQUE (offerId, cardId) |
 | `rewards` | id, cardTypeId, category, rewardValue, rewardUnit, description? |
 
-`tracked_offers.status` is one of `Added`, `Used`, `Awarded`, `Expired` (the `STATUSES` array in `server/app.js`, mirrored by `OfferStatus` in `src/types.ts` and by the CLI's own `STATUSES` in `cli/ccmot.mjs`; `server/test/statuses.test.js` fails when they differ). `rewards.rewardUnit` is one of `%`, `x`, `points`. Row ids are client-generated UUIDs.
+`card_types.image` and `offers.logo` hold optional png/jpeg/webp data URLs (card art and merchant logo). `tracked_offers.status` is one of `Added`, `Used`, `Awarded`, `Expired` (the `STATUSES` array in `server/app.js`, mirrored by `OfferStatus` in `src/types.ts` and by the CLI's own `STATUSES` in `cli/ccmot.mjs`; `server/test/statuses.test.js` fails when they differ). `rewards.rewardUnit` is one of `%`, `x`, `points`. Row ids are client-generated UUIDs.
 
 Foreign keys and cascades:
 
@@ -31,7 +31,7 @@ Foreign keys and cascades:
 - Deleting a card type deletes its rewards. Its `beforeDelete` hook first copies the type's issuer and color onto its cards, so each card keeps the look the type gave it; `ON DELETE SET NULL` then clears `cardTypeId`.
 - The import path applies the same treatment to backups that predate the constraints: a dangling link is cleared where it is optional, otherwise the row is skipped.
 
-Schema versions: the version is stored in `PRAGMA user_version`. `server/db.js` runs pending migrations from the `MIGRATIONS` array on startup; to change the schema, append a new function, never edit an existing one. A file-backed database is copied to `<path>.v<n>.bak` before a migration runs. Version 1 rebuilt pre-versioning databases with the constraints above.
+Schema versions: the version is stored in `PRAGMA user_version`. `server/db.js` runs pending migrations from the `MIGRATIONS` array on startup; to change the schema, append a new function, never edit an existing one. A file-backed database is copied to `<path>.v<n>.bak` before a migration runs. Version 1 rebuilt pre-versioning databases with the constraints above; version 2 added `card_types.image` and `offers.logo`.
 
 ## API
 
@@ -51,7 +51,7 @@ The backend serves `/api` on `127.0.0.1:3001` (host overridable with `CCMOT_HOST
 
 **Saving an offer with its cards.** The body is `{ offer, cardIds, isNew, seenRowIds }`. Rows on kept cards keep their status, cards without a row get one as `Added`, and rows in `seenRowIds` whose card is no longer wanted are removed. A row the caller never saw is kept, so an out-of-date caller cannot delete another client's row. Everything happens or nothing does.
 
-**Validation.** The `RESOURCES` table in `server/app.js` declares each resource's columns, required fields, value checks and delete hooks; the CRUD routes are generated from it. Required fields and checks apply to creates, updates and imports. A card's `last4` is required on create only, because rows stored before that rule may lack it. An offer's `expiryDate` must be null, empty, or a real calendar date as `YYYY-MM-DD`, optionally followed by a time of day (`T`, `HH:MM`, an optional `:SS` with fractional seconds, and an optional `Z` or `±HH:MM` offset). An offer past its expiry date cannot gain a new tracked offer: `POST /api/tracked-offers` and the with-cards endpoint answer 400, while rows that already exist keep their status and imports still accept them. A rejected import changes nothing and names the offending row.
+**Validation.** The `RESOURCES` table in `server/app.js` declares each resource's columns, required fields, value checks and delete hooks; the CRUD routes are generated from it. Required fields and checks apply to creates, updates and imports. A card's `last4` is required on create only, because rows stored before that rule may lack it. An offer's `expiryDate` must be null, empty, or a real calendar date as `YYYY-MM-DD`, optionally followed by a time of day (`T`, `HH:MM`, an optional `:SS` with fractional seconds, and an optional `Z` or `±HH:MM` offset). An `image` or `logo` must be null, empty, or a png/jpeg/webp data URL no larger than 512 KiB (SVG and links are refused). An offer past its expiry date cannot gain a new tracked offer: `POST /api/tracked-offers` and the with-cards endpoint answer 400, while rows that already exist keep their status and imports still accept them. A rejected import changes nothing and names the offending row.
 
 **Errors.** `{ "error": "..." }` with 400 for validation and constraint failures, 404 for an unknown id, 500 otherwise. Request logging (morgan) records requests, never bodies.
 

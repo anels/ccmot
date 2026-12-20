@@ -240,9 +240,10 @@ export const useStore = create<AppState>((set, get) => {
             () => api.deleteCardType(id),
             state => ({
                 cardTypes: state.cardTypes.filter(c => c.id !== id),
-                // As the server does, each card keeps the look its type gave it
+                // As the server does, each card keeps the look its type gave it.
+                // The picture is the type's, so it goes with the type.
                 cards: state.cards.map(card => card.cardTypeId === id
-                    ? { ...resolveCards([card], state.cardTypes)[0], cardTypeId: undefined }
+                    ? { ...resolveCards([card], state.cardTypes)[0], cardTypeId: undefined, image: undefined }
                     : card
                 ),
                 rewards: state.rewards.filter(r => r.cardTypeId !== id),

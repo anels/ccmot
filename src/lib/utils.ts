@@ -57,14 +57,16 @@ export function parseOfferDate(dateStr: string): Date {
 }
 
 /**
- * Cards as they are displayed: a card with a card type shows that type's issuer
- * and color, so editing the type restyles every card of it. The values stored
- * on the card apply only when it has no type, or its type leaves one empty.
+ * Cards as they are displayed: a card with a card type shows that type's issuer,
+ * color and picture, so editing the type restyles every card of it. The values
+ * stored on the card apply only when it has no type, or its type leaves one empty.
  */
 export function resolveCards(cards: CreditCard[], cardTypes: CardType[]): CreditCard[] {
     const typesById = new Map(cardTypes.map(type => [type.id, type]));
     return cards.map(card => {
         const type = card.cardTypeId ? typesById.get(card.cardTypeId) : undefined;
-        return type ? { ...card, issuer: type.issuer || card.issuer, color: type.color || card.color } : card;
+        return type
+            ? { ...card, issuer: type.issuer || card.issuer, color: type.color || card.color, image: type.image }
+            : card;
     });
 }
