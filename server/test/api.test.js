@@ -1,5 +1,5 @@
 import { createRequire } from 'node:module';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const require = createRequire(import.meta.url);
 const request = require('supertest');
@@ -90,6 +90,7 @@ describe('validation', () => {
         ['offers', 'expiryDate', '01/31/2030', 'expiryDate must be a date as YYYY-MM-DD'],
         ['offers', 'expiryDate', '2030-02-30', 'expiryDate must be a date as YYYY-MM-DD'],
         ['offers', 'expiryDate', '2030-01-31Tgarbage', 'expiryDate must be a date as YYYY-MM-DD'],
+        ['offers', 'url', 'javascript:alert(1)', 'url must be an http(s) link'],
         ['trackedOffers', 'status', 'used', 'status must be one of Added, Used, Awarded, Expired'],
         ['trackedOffers', 'status', null, 'status must be one of Added, Used, Awarded, Expired'],
         ['cards', 'name', '', 'name is required'],
@@ -132,6 +133,11 @@ describe('validation', () => {
     it.each(['', null, '2030-01-31', '2030-01-31T23:59:59.000Z', '2028-02-29'])('accepts the offer date %s', async (expiryDate) => {
         await seed();
         await api.put('/api/offers/o1').send({ expiryDate }).expect(200);
+    });
+
+    it.each(['', null, 'https://shop.example/offer', 'www.shop.example/offer'])('accepts the offer link %s', async (url) => {
+        await seed();
+        await api.put('/api/offers/o1').send({ url }).expect(200);
     });
 });
 
@@ -235,6 +241,19 @@ describe('friendly failures and guards', () => {
         await seed();
         const { body } = await api.put('/api/rewards/r1').send({ rewardValue }).expect(400);
         expect(body.error).toBe('rewards[r1]: rewardValue must be a positive number');
+    });
+
+    it('hides the detail of an internal error', async () => {
+        const db = openDatabase(':memory:');
+        const broken = request(createApp(db, { logRequests: false }));
+        db.close();
+        const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+        try {
+            const { body } = await broken.get('/api/cards').expect(500);
+            expect(body.error).toBe('Internal server error');
+        } finally {
+            logged.mockRestore();
+        }
     });
 
     it('copies the database before an import, so a mistake is recoverable', async () => {

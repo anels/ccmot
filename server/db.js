@@ -116,6 +116,8 @@ function migrate(db) {
     const hasData = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' LIMIT 1").get();
     if (hasData && !db.memory) {
         const backupPath = `${db.name}.v${version}.bak`;
+        // Fold the WAL into the file first: a copy of the main file alone would miss it.
+        db.pragma('wal_checkpoint(TRUNCATE)');
         fs.copyFileSync(db.name, backupPath);
         console.log(`Database backed up to ${backupPath} before migrating`);
     }

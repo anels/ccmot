@@ -2,7 +2,7 @@ import React from 'react';
 import { RotateCcw, ArrowRight, Trash2, ExternalLink } from 'lucide-react';
 import { format } from 'date-fns';
 import type { OfferStatus } from '../types';
-import { cn } from '../lib/utils';
+import { cn, isSafeOfferUrl } from '../lib/utils';
 import type { TrackedItem } from '../lib/dashboard';
 import { getOfferExpiry } from '../lib/lifecycle';
 import { STATUS_COLORS, STATUS_DOT, getCategoryColor } from '../lib/constants';
@@ -169,7 +169,7 @@ export const TrackedOfferCard: React.FC<TrackedOfferCardProps> = ({ item, group,
                     {item.offer.description}
                 </p>
 
-                {item.offer.url && (
+                {isSafeOfferUrl(item.offer.url) && (
                     <a
                         href={item.offer.url}
                         target="_blank"

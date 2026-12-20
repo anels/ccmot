@@ -28,6 +28,13 @@ export function formatReward(value: number, unit: Reward['rewardUnit']): string 
     return `${value} ${unit === 'points' ? 'pts' : unit}`;
 }
 
+/** Whether a stored link may become an href: http(s), or no scheme at all. */
+export function isSafeOfferUrl(url: string | undefined): url is string {
+    if (!url) return false;
+    const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(url.trim());
+    return !scheme || ['http', 'https'].includes(scheme[1].toLowerCase());
+}
+
 export function parseOfferDate(dateStr: string): Date {
     if (!dateStr) return new Date(NaN);
     // Parse YYYY-MM-DD manually to avoid UTC conversion

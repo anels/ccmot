@@ -6,7 +6,7 @@ import { getCategoryColor } from '../lib/constants';
 import { CategoryIcon } from './CategoryIcon';
 import { useSubmit } from '../hooks/useSubmit';
 import type { WriteResult } from '../lib/store';
-import { cn } from '../lib/utils';
+import { cn, isSafeOfferUrl } from '../lib/utils';
 import { formatExpiry, getOfferExpiry } from '../lib/lifecycle';
 
 interface CatalogOfferCardProps {
@@ -70,7 +70,7 @@ export const CatalogOfferCard: React.FC<CatalogOfferCardProps> = ({ offer, cards
                 {offer.description}
             </p>
 
-            {offer.url && (
+            {isSafeOfferUrl(offer.url) && (
                 <a
                     href={offer.url}
                     target="_blank"

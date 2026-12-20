@@ -16,10 +16,19 @@ function isOfferDate(value) {
     return date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
 }
 
-// Empty, or a string Date.parse accepts; an ISO timestamp is the norm.
+// Empty, a string Date.parse accepts; an ISO timestamp is the norm.
 function isTimestamp(value) {
     if (value === null || value === '') return true;
     return typeof value === 'string' && !Number.isNaN(Date.parse(value));
+}
+
+// Empty, a scheme-less link, or an http(s) URL. A stored link becomes an href
+// in the app, so a script URL is refused here.
+function isOfferUrl(value) {
+    if (value === null || value === '') return true;
+    if (typeof value !== 'string') return false;
+    const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(value.trim());
+    return !scheme || ['http', 'https'].includes(scheme[1].toLowerCase());
 }
 
 // Today as YYYY-MM-DD in the server's local time.
@@ -71,7 +80,10 @@ const RESOURCES = [
         key: 'offers', path: 'offers', table: 'offers',
         columns: ['merchantName', 'description', 'terms', 'category', 'expiryDate', 'url'],
         required: ['merchantName', 'description'],
-        checks: { expiryDate: { test: isOfferDate, expected: 'must be a date as YYYY-MM-DD' } },
+        checks: {
+            expiryDate: { test: isOfferDate, expected: 'must be a date as YYYY-MM-DD' },
+            url: { test: isOfferUrl, expected: 'must be an http(s) link' },
+        },
     },
     {
         key: 'trackedOffers', path: 'tracked-offers', table: 'tracked_offers',
@@ -364,7 +376,12 @@ function createApp(db, { allowedOrigins, logRequests = true } = {}) {
     // Express identifies an error handler by its four parameters.
     app.use((err, req, res, _next) => {
         const status = err.status || (isConstraint(err) ? 400 : 500);
-        if (status >= 500) console.error(err);
+        if (status >= 500) {
+            // The detail goes to the log: a client learns nothing of paths or SQL.
+            console.error(err);
+            res.status(500).json({ error: 'Internal server error' });
+            return;
+        }
         res.status(status).json({ error: err.message });
     });
 
