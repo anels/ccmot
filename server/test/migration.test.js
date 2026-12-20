@@ -153,4 +153,24 @@ describe('openDatabase', () => {
         expect(fs.existsSync(`${dbPath}.v1.bak`)).toBe(true);
         db.close();
     });
+
+    it('adds merchant_logos to a version 2 database', () => {
+        const old = new Database(dbPath);
+        old.exec(`
+            CREATE TABLE card_types (id TEXT PRIMARY KEY, name TEXT NOT NULL, issuer TEXT NOT NULL, color TEXT NOT NULL, image TEXT);
+            CREATE TABLE offers (id TEXT PRIMARY KEY, merchantName TEXT NOT NULL, description TEXT NOT NULL, terms TEXT,
+                category TEXT NOT NULL, expiryDate TEXT, url TEXT, logo TEXT);
+            INSERT INTO offers VALUES ('o1', 'Best Buy', 'Spend $100', '', 'Shopping', '2030-01-31', NULL, NULL);
+            PRAGMA user_version = 2;
+        `);
+        old.close();
+
+        const db = openDatabase(dbPath);
+
+        expect(db.pragma('user_version', { simple: true })).toBe(3);
+        expect(db.prepare("SELECT name FROM sqlite_master WHERE name = 'merchant_logos'").pluck().get()).toBe('merchant_logos');
+        expect(db.prepare('SELECT id FROM offers').pluck().get()).toBe('o1');
+        expect(fs.existsSync(`${dbPath}.v2.bak`)).toBe(true);
+        db.close();
+    });
 });

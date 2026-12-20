@@ -15,8 +15,9 @@ interface IssuerMarkProps {
  */
 export const IssuerMark: React.FC<IssuerMarkProps> = ({ issuer, className }) => {
     const mark = ISSUER_MARKS[issuer];
+    // The size classes shape the square mark; the text keeps its own size.
     if (!mark) {
-        return <span className={cn('font-semibold tracking-wider uppercase', className)}>{issuer}</span>;
+        return <span className="font-semibold tracking-wider uppercase text-xs">{issuer}</span>;
     }
 
     return (

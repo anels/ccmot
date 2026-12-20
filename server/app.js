@@ -54,6 +54,10 @@ function isImage(value) {
     return Boolean(match) && Buffer.byteLength(match[2], 'base64') <= MAX_IMAGE_BYTES;
 }
 
+// Mirrors merchantKey() in src/lib/merchantLogo.ts: the app only matches a key
+// in this exact shape, so the API refuses any other.
+const normalizeMerchantKey = (value) => value.trim().toLowerCase().replace(/\s+/g, ' ');
+
 // Today as YYYY-MM-DD in the server's local time.
 function todayStamp() {
     const now = new Date();
@@ -124,7 +128,13 @@ const RESOURCES = [
         key: 'merchantLogos', path: 'merchant-logos', table: 'merchant_logos',
         columns: ['merchantKey', 'image'],
         required: ['merchantKey', 'image'],
-        checks: { image: { test: isImage, expected: IMAGE_PROBLEM } },
+        checks: {
+            image: { test: isImage, expected: IMAGE_PROBLEM },
+            merchantKey: {
+                test: value => typeof value === 'string' && value === normalizeMerchantKey(value),
+                expected: 'must be a trimmed, lowercase merchant name',
+            },
+        },
     },
     {
         key: 'rewards', path: 'rewards', table: 'rewards',

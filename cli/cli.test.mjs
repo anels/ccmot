@@ -112,6 +112,16 @@ describe('reads', () => {
         expect((await run(['summary'])).json().expiringSoon).toHaveLength(0);
     });
 
+    it('adds a merchant logo and addresses it by merchant name', async () => {
+        const image = 'data:image/png;base64,iVBORw0KGgo=';
+        await run(['add', 'merchant-logos', '--merchantKey', 'best buy', '--image', image]);
+
+        expect((await run(['update', 'merchant-logos', 'Best Buy', '--image', image])).code).toBe(0);
+        expect((await run(['list', 'merchant-logos'])).json()).toEqual([
+            { id: expect.any(String), merchantKey: 'best buy', image },
+        ]);
+    });
+
     it('exports the full import shape', async () => {
         const data = (await run(['export'])).json();
         expect(Object.keys(data).sort()).toEqual(['cardTypes', 'cards', 'merchantLogos', 'offers', 'rewards', 'trackedOffers']);

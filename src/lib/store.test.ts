@@ -8,6 +8,7 @@ vi.mock('../api/client', () => ({
         'getInitialData', 'importData', 'addCard', 'updateCard', 'deleteCard', 'saveOffer', 'deleteOffer',
         'addTrackedOffer', 'updateTrackedOfferStatus', 'deleteTrackedOffer',
         'addCardType', 'updateCardType', 'deleteCardType', 'addReward', 'updateReward', 'deleteReward',
+        'addMerchantLogo', 'updateMerchantLogo', 'deleteMerchantLogo',
         'getRawInitialData',
     ].map(name => [name, vi.fn()])),
 }));
@@ -87,6 +88,42 @@ describe('a write the server rejects', () => {
         await slow;
 
         expect(data().trackedOffers.map(row => row.cardId)).toEqual(['c1', 'good']);
+    });
+});
+
+describe('merchant logos', () => {
+    const image = 'data:image/png;base64,iVBORw0KGgo=';
+
+    it('creates one for a merchant that has none', async () => {
+        vi.mocked(api.addMerchantLogo).mockResolvedValue({});
+
+        expect(await store().setMerchantLogo('best buy', image)).toEqual({ ok: true });
+        expect(store().merchantLogos).toEqual([{ id: expect.any(String), merchantKey: 'best buy', image }]);
+    });
+
+    it('updates the existing one', async () => {
+        useStore.setState({ merchantLogos: [{ id: 'l1', merchantKey: 'best buy', image: 'old' }] });
+        vi.mocked(api.updateMerchantLogo).mockResolvedValue({});
+
+        await store().setMerchantLogo('best buy', image);
+
+        expect(api.updateMerchantLogo).toHaveBeenCalledWith('l1', { image });
+        expect(store().merchantLogos).toEqual([{ id: 'l1', merchantKey: 'best buy', image }]);
+    });
+
+    it('removes it when the image is cleared', async () => {
+        useStore.setState({ merchantLogos: [{ id: 'l1', merchantKey: 'best buy', image }] });
+        vi.mocked(api.deleteMerchantLogo).mockResolvedValue({});
+
+        await store().setMerchantLogo('best buy', undefined);
+
+        expect(api.deleteMerchantLogo).toHaveBeenCalledWith('l1');
+        expect(store().merchantLogos).toEqual([]);
+    });
+
+    it('does nothing for a merchant that has none and no image', async () => {
+        expect(await store().setMerchantLogo('best buy', undefined)).toEqual({ ok: true });
+        expect(api.addMerchantLogo).not.toHaveBeenCalled();
     });
 });
 

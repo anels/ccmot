@@ -9,6 +9,18 @@ describe('upgradeBackup', () => {
         expect(upgrade({})).toEqual({ cards: [], offers: [], trackedOffers: [], cardTypes: [], merchantLogos: [], rewards: [] });
     });
 
+    it('keeps the pictures a backup carries', () => {
+        const merchantLogo = { id: 'l1', merchantKey: 'best buy', image: 'data:image/png;base64,iVBORw0KGgo=' };
+
+        const data = upgrade({
+            cardTypes: [{ id: 't1', name: 'Gold', issuer: 'Amex', color: '#000000', image: merchantLogo.image }],
+            merchantLogos: [merchantLogo],
+        });
+
+        expect(data.cardTypes[0].image).toBe(merchantLogo.image);
+        expect(data.merchantLogos).toEqual([merchantLogo]);
+    });
+
     it('fills the optional fields of a card', () => {
         const { cards } = upgrade({ cards: [{ id: 'c1', name: 'Gold', issuer: 'Amex', last4: '1234', color: '#000000' }] });
 

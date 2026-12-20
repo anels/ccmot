@@ -204,6 +204,22 @@ describe('merchant logos', () => {
 
         await api.post('/api/merchant-logos').send({ ...logo, image: 'https://example.com/x.png' }).expect(400);
     });
+
+    it('requires a normalized merchant key', async () => {
+        await seed();
+
+        const { body } = await api.post('/api/merchant-logos').send({ ...logo, merchantKey: 'Best Buy' }).expect(400);
+        expect(body.error).toBe('merchantLogos[l1]: merchantKey must be a trimmed, lowercase merchant name');
+    });
+
+    it('rides along in an import', async () => {
+        await seed();
+        await api.post('/api/merchant-logos').send(logo).expect(200);
+
+        await api.post('/api/import').send(await initialData()).expect(200);
+
+        expect((await initialData()).merchantLogos).toEqual([logo]);
+    });
 });
 
 describe('saving an offer with its cards', () => {

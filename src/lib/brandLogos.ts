@@ -13,6 +13,7 @@ import uniqlo from '../assets/brands/uniqlo.svg';
  * brand, with its SVG under src/assets/brands.
  */
 export const BRAND_LOGOS: Record<string, string> = {
+    adidas,
     'adidas.com': adidas,
     'apple pay': applePay,
     'burger king': burgerKing,

@@ -184,6 +184,9 @@ async function resolveOne(base, resource, target) {
         const offers = (await api(base, 'GET', '/offers')).data;
         const merchant = new Map(offers.map((row) => [row.id, row.merchantName]));
         candidates = rows.filter((row) => (merchant.get(row.offerId) || '').toLowerCase().includes(needle));
+    } else if (resource === 'merchant-logos') {
+        const key = target.trim().toLowerCase().replace(/\s+/g, ' ');
+        candidates = rows.filter((row) => row.merchantKey === key);
     } else {
         // rewards have no human-readable unique name; address them by id.
         throw new NotFoundError('rewards are addressed by id; run "ccmot list rewards" to find one');
@@ -349,7 +352,7 @@ Usage:
 
 Commands:
   list <resource> [--query text] [--status s] [--expiring-within days]
-      List cards, card-types, offers, tracked-offers or rewards as JSON.
+      List cards, card-types, offers, tracked-offers, merchant-logos or rewards as JSON.
   summary [--within days]
       Expiring-soon tracked offers (default 7 days), status counts, best rewards.
   export [--out file]
