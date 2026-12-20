@@ -17,7 +17,10 @@ const stacked = (outer: boolean, inner: boolean, closeOuter: () => void, closeIn
     </>
 );
 
-afterEach(cleanup);
+afterEach(() => {
+    cleanup();
+    document.body.style.overflow = '';
+});
 
 describe('useDialogLayer', () => {
     it('gives Escape to the topmost dialog only', () => {
@@ -46,7 +49,6 @@ describe('useDialogLayer', () => {
 
         rerender(<StrictMode>{stacked(false, false, () => {}, () => {})}</StrictMode>);
         expect(document.body.style.overflow).toBe('auto');
-        document.body.style.overflow = '';
     });
 });
 
@@ -74,5 +76,16 @@ describe('DialogShell', () => {
         const { queryByRole } = render(shell(false, () => {}));
 
         expect(queryByRole('dialog')).toBeNull();
+    });
+
+    it('keeps an alert role and its description', () => {
+        const { getByRole } = render(
+            <DialogShell isOpen onClose={() => {}} labelledBy="title" describedBy="message" role="alertdialog">
+                <h3 id="title">Title</h3>
+                <p id="message">Message</p>
+            </DialogShell>
+        );
+
+        expect(getByRole('alertdialog', { name: 'Title', description: 'Message' })).toBeTruthy();
     });
 });
