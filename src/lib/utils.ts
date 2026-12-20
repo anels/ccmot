@@ -31,7 +31,7 @@ export function formatReward(value: number, unit: Reward['rewardUnit']): string 
 /** Whether a stored link may become an href: http(s), or no scheme at all. */
 export function isSafeOfferUrl(url: string | undefined): url is string {
     if (!url) return false;
-    const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(url.trim());
+    const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(url.replace(/[\t\n\r]/g, '').trim());
     return !scheme || ['http', 'https'].includes(scheme[1].toLowerCase());
 }
 

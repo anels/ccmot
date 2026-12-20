@@ -23,11 +23,12 @@ function isTimestamp(value) {
 }
 
 // Empty, a scheme-less link, or an http(s) URL. A stored link becomes an href
-// in the app, so a script URL is refused here.
+// in the app, so a script URL is refused here. The URL parser drops tabs and
+// newlines, so "java\nscript:" is still a script URL.
 function isOfferUrl(value) {
     if (value === null || value === '') return true;
     if (typeof value !== 'string') return false;
-    const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(value.trim());
+    const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(value.replace(/[\t\n\r]/g, '').trim());
     return !scheme || ['http', 'https'].includes(scheme[1].toLowerCase());
 }
 
@@ -379,7 +380,8 @@ function createApp(db, { allowedOrigins, logRequests = true } = {}) {
         if (status >= 500) {
             // The detail goes to the log: a client learns nothing of paths or SQL.
             console.error(err);
-            res.status(500).json({ error: 'Internal server error' });
+            // An HttpError's message is written for the person; anything else stays hidden.
+            res.status(500).json({ error: err instanceof HttpError ? err.message : 'Internal server error' });
             return;
         }
         res.status(status).json({ error: err.message });

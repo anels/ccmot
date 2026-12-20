@@ -20,6 +20,10 @@ describe('isSafeOfferUrl', () => {
     it('refuses a script URL and an empty link', () => {
         expect(['javascript:alert(1)', 'JavaScript:alert(1)', 'data:text/html,x', ''].map(isSafeOfferUrl)).toEqual([false, false, false, false]);
     });
+
+    it('refuses a scheme split by a newline or tab', () => {
+        expect(['java\nscript:alert(1)', 'java\tscript:alert(1)'].map(isSafeOfferUrl)).toEqual([false, false]);
+    });
 });
 
 describe('parseOfferDate', () => {

@@ -102,6 +102,20 @@ describe('openDatabase', () => {
         }
     });
 
+    it('refuses to migrate while another connection holds the database', () => {
+        const writer = new Database(dbPath);
+        writer.pragma('journal_mode = WAL');
+        writer.exec(UNVERSIONED_SCHEMA);
+        writer.exec('BEGIN');
+        writer.prepare('SELECT COUNT(*) FROM tracked_offers').pluck().get();
+        try {
+            expect(() => openDatabase(dbPath)).toThrow(/in use/);
+        } finally {
+            writer.exec('COMMIT');
+            writer.close();
+        }
+    }, 15_000);
+
     it('enforces foreign keys after opening', () => {
         const db = openDatabase(dbPath);
 
