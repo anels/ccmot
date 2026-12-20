@@ -20,4 +20,9 @@ export default defineConfig([
       globals: globals.browser,
     },
   },
+  {
+    // constants.tsx exports records of icons, not components: fast refresh does not apply.
+    files: ['src/lib/constants.tsx'],
+    rules: { 'react-refresh/only-export-components': 'off' },
+  },
 ])

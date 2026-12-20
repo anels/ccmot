@@ -116,10 +116,6 @@ PORT override). The database defaults to `~/.ccmot/database.sqlite`; set
 - **rtk proxy**: the developer shell wraps `git`/`ls`/etc. through `rtk` for
   token compression. For raw output (full `git diff`, etc.) prefix with
   `rtk proxy <cmd>`.
-- **rollup arm64 binary bug**: `@rollup/rollup-darwin-arm64` is pinned in
-  `optionalDependencies` to work around the npm bug where the platform-
-  specific rollup binary fails to install. If `npm run build` says
-  `Cannot find module '@rollup/rollup-darwin-arm64'`, rerun `npm install`.
 
 ## Git
 
