@@ -108,11 +108,11 @@ PORT override). The database defaults to `~/.ccmot/database.sqlite`; set
   not from `useStore().cards`, which holds the stored values and is for
   writes and export only. Deleting a type copies its issuer and color onto its
   cards (server `beforeDelete`, mirrored in the store).
-- **Modal stacking**: `Modal`, `ConfirmDialog` and `AlertDialog` share
-  `src/hooks/useDialogLayer.ts`, which keeps one stack of open dialogs for the
-  body scroll-lock and gives Escape to the topmost one. A new dialog component
-  must use that hook (or just use `Modal`) — naive `body.style.overflow`
-  toggling unlocks scroll behind the outer modal when an inner one closes.
+- **Modal stacking**: `Modal`, `ConfirmDialog` and `AlertDialog` render through
+  `DialogShell`, which uses `src/hooks/useDialogLayer.ts`: one stack of open
+  dialogs for the body scroll-lock, Escape for the topmost one, and the dialog
+  roles. A new dialog should use `DialogShell` (or `Modal`) rather than toggling
+  `body.style.overflow` itself, which unlocks scroll behind an outer modal.
 - **rtk proxy**: the developer shell wraps `git`/`ls`/etc. through `rtk` for
   token compression. For raw output (full `git diff`, etc.) prefix with
   `rtk proxy <cmd>`.
