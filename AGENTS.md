@@ -9,7 +9,7 @@ When you need to read or change CCMOT data (card types, cards, offers, tracked o
 **1. Start the server first** (the CLI needs it running):
 
 ```bash
-npm install && npm run server   # from the repo root; the API is on http://127.0.0.1:3001
+npm run setup && npm run server   # from the repo root; the API is on http://127.0.0.1:3001
 # a private dataset: CCMOT_DB_PATH=/path/to/data.sqlite npm run server
 ```
 

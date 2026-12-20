@@ -7,8 +7,7 @@ use for data (see AGENTS.md).
 ## Quick Start
 
 ```bash
-npm install
-cd server && npm install && cd ..
+npm run setup            # installs the root and server packages
 npm run dev:all          # frontend (5173) + backend (3001) concurrent
 npm run build            # tsc -b && vite build
 npm run lint             # eslint
@@ -94,8 +93,10 @@ PORT override). The database defaults to `~/.ccmot/database.sqlite`; set
   `new Date(offer.expiryDate)`. `YYYY-MM-DD` strings parsed by the Date
   constructor are UTC midnight and render one day off in negative timezones.
   `parseOfferDate` returns local midnight.
-- **Statuses live in two places**: the `STATUSES` array in `server/app.js` and
-  the `OfferStatus` type in `src/types.ts` must list the same four values.
+- **Statuses live in three places**: the `STATUSES` array in `server/app.js`, the
+  `OfferStatus` type in `src/types.ts` and the CLI's `STATUSES` in `cli/ccmot.mjs`
+  must list the same four values. `server/test/statuses.test.js` fails when they
+  differ.
 - **Categories are open strings**: people add their own. Render icons with
   `<CategoryIcon category={...}>` and colors with `getCategoryColor()`, which
   both fall back to 'Other'. List them with `listCategories()`.
