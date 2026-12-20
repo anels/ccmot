@@ -228,7 +228,7 @@ async function cmdSummary(base, flags) {
     const cards = new Map(data.cards.map((row) => [row.id, row]));
     const offers = new Map(data.offers.map((row) => [row.id, row]));
 
-    const trackedByStatus = { Added: 0, Used: 0, Awarded: 0, Expired: 0 };
+    const trackedByStatus = Object.fromEntries(STATUSES.map(status => [status, 0]));
     const expiringSoon = [];
     for (const row of data.trackedOffers) {
         const offer = offers.get(row.offerId);
