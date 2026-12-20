@@ -1,8 +1,7 @@
-import React from 'react';
+import React, { useId } from 'react';
 import { CheckCircle2, AlertCircle, X, Info, AlertTriangle } from 'lucide-react';
 import { cn } from '../lib/utils';
-import { useDialogLayer } from '../hooks/useDialogLayer';
-import { useFocusTrap } from '../hooks/useFocusTrap';
+import { DialogShell } from './DialogShell';
 
 interface AlertDialogProps {
     isOpen: boolean;
@@ -19,10 +18,8 @@ export const AlertDialog: React.FC<AlertDialogProps> = ({
     message,
     variant = 'info'
 }) => {
-    useDialogLayer(isOpen, onClose);
-    const panelRef = useFocusTrap<HTMLDivElement>(isOpen);
-
-    if (!isOpen) return null;
+    const titleId = useId();
+    const messageId = useId();
 
     const Icon =
         variant === 'success' ? CheckCircle2 :
@@ -41,40 +38,37 @@ export const AlertDialog: React.FC<AlertDialogProps> = ({
         "bg-foreground hover:bg-foreground/85 text-background";
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-foreground/40 animate-in fade-in duration-100">
-            <div className="absolute inset-0" onClick={onClose} aria-hidden />
-            <div ref={panelRef} className="relative bg-card rounded-lg border border-border shadow-2xl shadow-foreground/10 w-full max-w-md overflow-hidden animate-in zoom-in-95 duration-100">
-                <div className="p-5">
-                    <div className="flex items-start gap-3">
-                        <div className={cn("p-2 rounded-md shrink-0", iconTint)}>
-                            <Icon className="w-4 h-4" strokeWidth={2.25} />
-                        </div>
-                        <div className="flex-1 min-w-0">
-                            <h3 className="text-sm font-semibold mb-1">{title}</h3>
-                            <p className="text-sm text-muted-foreground leading-relaxed">{message}</p>
-                        </div>
-                        <button
-                            onClick={onClose}
-                            className="p-1 rounded-md hover:bg-accent text-muted-foreground hover:text-foreground transition-colors shrink-0"
-                            aria-label="Close"
-                        >
-                            <X className="w-4 h-4" />
-                        </button>
+        <DialogShell isOpen={isOpen} onClose={onClose} labelledBy={titleId} describedBy={messageId} role="alertdialog" className="max-w-md">
+            <div className="p-5">
+                <div className="flex items-start gap-3">
+                    <div className={cn("p-2 rounded-md shrink-0", iconTint)}>
+                        <Icon className="w-4 h-4" strokeWidth={2.25} />
                     </div>
-                </div>
-                <div className="px-5 py-3 bg-muted/30 border-t border-border flex justify-end">
+                    <div className="flex-1 min-w-0">
+                        <h3 id={titleId} className="text-sm font-semibold mb-1">{title}</h3>
+                        <p id={messageId} className="text-sm text-muted-foreground leading-relaxed">{message}</p>
+                    </div>
                     <button
                         onClick={onClose}
-                        autoFocus
-                        className={cn(
-                            "h-8 px-3 rounded-md text-xs font-medium uppercase tracking-wider transition-colors",
-                            buttonTone
-                        )}
+                        className="p-1 rounded-md hover:bg-accent text-muted-foreground hover:text-foreground transition-colors shrink-0"
+                        aria-label="Close"
                     >
-                        OK
+                        <X className="w-4 h-4" />
                     </button>
                 </div>
             </div>
-        </div>
+            <div className="px-5 py-3 bg-muted/30 border-t border-border flex justify-end">
+                <button
+                    onClick={onClose}
+                    autoFocus
+                    className={cn(
+                        "h-8 px-3 rounded-md text-xs font-medium uppercase tracking-wider transition-colors",
+                        buttonTone
+                    )}
+                >
+                    OK
+                </button>
+            </div>
+        </DialogShell>
     );
 };
