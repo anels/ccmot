@@ -19,7 +19,7 @@ createApp(db, { allowedOrigins: ALLOWED_ORIGINS }).listen(PORT, HOST, (error) =>
         process.exitCode = 1;
         return;
     }
-    console.log(`Server is running on http://${HOST}:${PORT}`);
+    console.log(`API server is running on http://${HOST}:${PORT} (API only, no web UI)`);
 });
 
 // Closing the database on the way out leaves no journal file behind.
