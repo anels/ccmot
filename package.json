@@ -6,6 +6,9 @@
   "author": "anels",
   "license": "MIT",
   "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
   "repository": {
     "type": "git",
     "url": "https://github.com/anels/ccmot.git"
@@ -15,6 +18,7 @@
   },
   "homepage": "https://github.com/anels/ccmot#readme",
   "scripts": {
+    "setup": "npm install && npm install --prefix server",
     "dev": "vite",
     "server": "node server/index.js",
     "dev:all": "concurrently \"npm run server\" \"npm run dev\"",

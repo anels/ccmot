@@ -17,8 +17,7 @@ A Vite + React frontend talks to a small Express + SQLite backend on the same ma
 ## Quick start
 
 ```bash
-npm install
-cd server && npm install && cd ..
+npm run setup   # installs the root and server packages
 npm run dev:all
 ```
 
@@ -26,7 +25,7 @@ npm run dev:all
 - Backend: http://127.0.0.1:3001 (API under `/api`)
 - Database: `~/.ccmot/database.sqlite`, created on first run. Wipe the file to reset all data.
 
-Other scripts: `npm run dev` (frontend only), `npm run server` (backend only), `npm run build`, `npm run preview`, `npm run lint`, `npm test`.
+Other scripts: `npm run setup` (install both packages), `npm run dev` (frontend only), `npm run server` (backend only), `npm run build`, `npm run preview`, `npm run lint`, `npm test`.
 
 ## CLI for coding agents
 

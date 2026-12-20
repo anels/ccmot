@@ -23,7 +23,7 @@ Five tables, camelCase columns end to end (database, API, frontend types). `?` m
 | `tracked_offers` | id, offerId, cardId, status, dateAdded; UNIQUE (offerId, cardId) |
 | `rewards` | id, cardTypeId, category, rewardValue, rewardUnit, description? |
 
-`tracked_offers.status` is one of `Added`, `Used`, `Awarded`, `Expired` (the `STATUSES` array in `server/app.js`, mirrored by `OfferStatus` in `src/types.ts`). `rewards.rewardUnit` is one of `%`, `x`, `points`. Row ids are client-generated UUIDs.
+`tracked_offers.status` is one of `Added`, `Used`, `Awarded`, `Expired` (the `STATUSES` array in `server/app.js`, mirrored by `OfferStatus` in `src/types.ts` and by the CLI's own `STATUSES` in `cli/ccmot.mjs`; `server/test/statuses.test.js` fails when they differ). `rewards.rewardUnit` is one of `%`, `x`, `points`. Row ids are client-generated UUIDs.
 
 Foreign keys and cascades:
 
@@ -95,6 +95,7 @@ The port is fixed at 3001.
 - `server/test/api.test.js`: CRUD, validation, the with-cards transaction, cascades and import, against an in-memory database through supertest.
 - `server/test/migration.test.js`: legacy databases rebuild into version 1 without losing valid rows.
 - `server/test/startup.test.js`: a failed listen is reported, not claimed as running.
+- `server/test/statuses.test.js`: the status list is the same in the server, the frontend types and the CLI.
 - `src/lib/*.test.ts` and `src/api/client.test.ts`: the pure derivations (dashboard, lifecycle, backup upgrade, store behavior, utilities) and the client's decoding.
 - `cli/cli.test.mjs`: the CLI against a real server process on an in-memory database.
 
