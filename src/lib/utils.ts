@@ -28,10 +28,21 @@ export function formatReward(value: number, unit: Reward['rewardUnit']): string 
     return `${value} ${unit === 'points' ? 'pts' : unit}`;
 }
 
+// As the URL parser reads a link: tab, newline and carriage return go anywhere,
+// and C0 controls and spaces go at the ends.
+const linkTarget = (value: string) => {
+    const text = value.replace(/[\t\n\r]/g, '');
+    let start = 0;
+    let end = text.length;
+    while (start < end && text.charCodeAt(start) <= 0x20) start += 1;
+    while (end > start && text.charCodeAt(end - 1) <= 0x20) end -= 1;
+    return text.slice(start, end);
+};
+
 /** Whether a stored link may become an href: http(s), or no scheme at all. */
 export function isSafeOfferUrl(url: string | undefined): url is string {
     if (!url) return false;
-    const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(url.replace(/[\t\n\r]/g, '').trim());
+    const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(linkTarget(url));
     return !scheme || ['http', 'https'].includes(scheme[1].toLowerCase());
 }
 

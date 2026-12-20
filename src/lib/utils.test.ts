@@ -21,8 +21,8 @@ describe('isSafeOfferUrl', () => {
         expect(['javascript:alert(1)', 'JavaScript:alert(1)', 'data:text/html,x', ''].map(isSafeOfferUrl)).toEqual([false, false, false, false]);
     });
 
-    it('refuses a scheme split by a newline or tab', () => {
-        expect(['java\nscript:alert(1)', 'java\tscript:alert(1)'].map(isSafeOfferUrl)).toEqual([false, false]);
+    it('refuses a scheme split by a newline or tab, or behind a control character', () => {
+        expect(['java\nscript:alert(1)', 'java\tscript:alert(1)', '\u0001javascript:alert(1)'].map(isSafeOfferUrl)).toEqual([false, false, false]);
     });
 });
 

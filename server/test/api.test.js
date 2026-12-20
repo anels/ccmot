@@ -92,6 +92,7 @@ describe('validation', () => {
         ['offers', 'expiryDate', '2030-01-31Tgarbage', 'expiryDate must be a date as YYYY-MM-DD'],
         ['offers', 'url', 'javascript:alert(1)', 'url must be an http(s) link'],
         ['offers', 'url', 'java\nscript:alert(1)', 'url must be an http(s) link'],
+        ['offers', 'url', '\u0001javascript:alert(1)', 'url must be an http(s) link'],
         ['offers', 'url', 123, 'url must be an http(s) link'],
         ['trackedOffers', 'status', 'used', 'status must be one of Added, Used, Awarded, Expired'],
         ['trackedOffers', 'status', null, 'status must be one of Added, Used, Awarded, Expired'],

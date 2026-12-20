@@ -22,13 +22,23 @@ function isTimestamp(value) {
     return typeof value === 'string' && !Number.isNaN(Date.parse(value));
 }
 
+// As the URL parser reads a link: tab, newline and carriage return go anywhere,
+// and C0 controls and spaces go at the ends.
+const linkTarget = (value) => {
+    const text = value.replace(/[\t\n\r]/g, '');
+    let start = 0;
+    let end = text.length;
+    while (start < end && text.charCodeAt(start) <= 0x20) start += 1;
+    while (end > start && text.charCodeAt(end - 1) <= 0x20) end -= 1;
+    return text.slice(start, end);
+};
+
 // Empty, a scheme-less link, or an http(s) URL. A stored link becomes an href
-// in the app, so a script URL is refused here. The URL parser drops tabs and
-// newlines, so "java\nscript:" is still a script URL.
+// in the app, so a script URL is refused here, including "java\nscript:".
 function isOfferUrl(value) {
     if (value === null || value === '') return true;
     if (typeof value !== 'string') return false;
-    const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(value.replace(/[\t\n\r]/g, '').trim());
+    const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(linkTarget(value));
     return !scheme || ['http', 'https'].includes(scheme[1].toLowerCase());
 }
 
@@ -378,9 +388,9 @@ function createApp(db, { allowedOrigins, logRequests = true } = {}) {
     app.use((err, req, res, _next) => {
         const status = err.status || (isConstraint(err) ? 400 : 500);
         if (status >= 500) {
-            // The detail goes to the log: a client learns nothing of paths or SQL.
+            // The detail goes to the log. An HttpError's message is written for the
+            // person, so it is kept; anything else could name paths or SQL and is hidden.
             console.error(err);
-            // An HttpError's message is written for the person; anything else stays hidden.
             res.status(500).json({ error: err instanceof HttpError ? err.message : 'Internal server error' });
             return;
         }
