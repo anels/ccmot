@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CardType, CreditCard } from '../types';
-import { formatReward, parseOfferDate, resolveCards } from './utils';
+import { formatReward, isSafeOfferUrl, parseOfferDate, resolveCards } from './utils';
 
 describe('formatReward', () => {
     it('writes each unit its own way', () => {
@@ -9,6 +9,20 @@ describe('formatReward', () => {
 
     it('shows an unknown unit as it is', () => {
         expect(formatReward(2, 'miles' as never)).toBe('2 miles');
+    });
+});
+
+describe('isSafeOfferUrl', () => {
+    it('allows http(s) and scheme-less links', () => {
+        expect(['https://a.example', 'http://a.example', 'www.a.example/x'].map(isSafeOfferUrl)).toEqual([true, true, true]);
+    });
+
+    it('refuses a script URL and an empty link', () => {
+        expect(['javascript:alert(1)', 'JavaScript:alert(1)', 'data:text/html,x', ''].map(isSafeOfferUrl)).toEqual([false, false, false, false]);
+    });
+
+    it('refuses a scheme split by a newline or tab, or behind a control character', () => {
+        expect(['java\nscript:alert(1)', 'java\tscript:alert(1)', '\u0001javascript:alert(1)'].map(isSafeOfferUrl)).toEqual([false, false, false]);
     });
 });
 

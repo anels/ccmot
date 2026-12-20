@@ -53,7 +53,8 @@ interface AppState extends AppData {
 const errorDetail = (error: unknown) => error instanceof Error && error.message ? error.message : 'Unknown error';
 
 // The last rows the server answered with, as the database stores them, for an
-// export that round-trips without the decode defaults written back in.
+// export that round-trips without the decode defaults written back in. A write
+// makes it stale, so it is dropped then and the next load fills it again.
 let lastRawData: AppData | null = null;
 
 export const useStore = create<AppState>((set, get) => {
@@ -69,6 +70,8 @@ export const useStore = create<AppState>((set, get) => {
         try {
             const response = await send();
             set(state => apply(state, response));
+            // An export may not miss this write, so the older raw snapshot goes.
+            lastRawData = null;
             return { ok: true };
         } catch (error) {
             console.error(`${failure}:`, error);

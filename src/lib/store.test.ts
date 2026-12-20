@@ -110,6 +110,14 @@ describe('a write the server accepts', () => {
         expect(store().error).toBeNull();
     });
 
+    it('exports the rows it has after a write', async () => {
+        vi.mocked(api.getRawInitialData).mockResolvedValue(filled());
+        await store().refetchData();
+        await store().addCard({ name: 'New', issuer: 'Citi', last4: '9999', color: '#111111' });
+
+        expect(data().cards.map(row => row.name)).toEqual(['Gold', 'New']);
+    });
+
     it('answers the id of a new card type', async () => {
         const result = await store().addCardType({ name: 'New', issuer: 'Citi', color: '' });
 

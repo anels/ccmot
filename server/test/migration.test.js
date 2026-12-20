@@ -86,6 +86,36 @@ describe('openDatabase', () => {
         backup.close();
     });
 
+    it('copies a WAL database whole before rebuilding it', () => {
+        const writer = new Database(dbPath);
+        writer.pragma('journal_mode = WAL');
+        writer.exec(UNVERSIONED_SCHEMA);
+        try {
+            // Kept open: closing it would checkpoint the WAL into the main file.
+            openDatabase(dbPath).close();
+
+            const backup = new Database(`${dbPath}.v0.bak`, { readonly: true });
+            expect(backup.prepare('SELECT COUNT(*) FROM tracked_offers').pluck().get()).toBe(3);
+            backup.close();
+        } finally {
+            writer.close();
+        }
+    });
+
+    it('refuses to migrate while another connection holds the database', () => {
+        const writer = new Database(dbPath);
+        writer.pragma('journal_mode = WAL');
+        writer.exec(UNVERSIONED_SCHEMA);
+        writer.exec('BEGIN');
+        writer.prepare('SELECT COUNT(*) FROM tracked_offers').pluck().get();
+        try {
+            expect(() => openDatabase(dbPath)).toThrow(/in use/);
+        } finally {
+            writer.exec('COMMIT');
+            writer.close();
+        }
+    }, 15_000);
+
     it('enforces foreign keys after opening', () => {
         const db = openDatabase(dbPath);
 

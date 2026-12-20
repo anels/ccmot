@@ -1,5 +1,5 @@
 import { createRequire } from 'node:module';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const require = createRequire(import.meta.url);
 const request = require('supertest');
@@ -90,6 +90,10 @@ describe('validation', () => {
         ['offers', 'expiryDate', '01/31/2030', 'expiryDate must be a date as YYYY-MM-DD'],
         ['offers', 'expiryDate', '2030-02-30', 'expiryDate must be a date as YYYY-MM-DD'],
         ['offers', 'expiryDate', '2030-01-31Tgarbage', 'expiryDate must be a date as YYYY-MM-DD'],
+        ['offers', 'url', 'javascript:alert(1)', 'url must be an http(s) link'],
+        ['offers', 'url', 'java\nscript:alert(1)', 'url must be an http(s) link'],
+        ['offers', 'url', '\u0001javascript:alert(1)', 'url must be an http(s) link'],
+        ['offers', 'url', 123, 'url must be an http(s) link'],
         ['trackedOffers', 'status', 'used', 'status must be one of Added, Used, Awarded, Expired'],
         ['trackedOffers', 'status', null, 'status must be one of Added, Used, Awarded, Expired'],
         ['cards', 'name', '', 'name is required'],
@@ -132,6 +136,11 @@ describe('validation', () => {
     it.each(['', null, '2030-01-31', '2030-01-31T23:59:59.000Z', '2028-02-29'])('accepts the offer date %s', async (expiryDate) => {
         await seed();
         await api.put('/api/offers/o1').send({ expiryDate }).expect(200);
+    });
+
+    it.each(['', null, 'https://shop.example/offer', 'www.shop.example/offer'])('accepts the offer link %s', async (url) => {
+        await seed();
+        await api.put('/api/offers/o1').send({ url }).expect(200);
     });
 });
 
@@ -237,6 +246,19 @@ describe('friendly failures and guards', () => {
         expect(body.error).toBe('rewards[r1]: rewardValue must be a positive number');
     });
 
+    it('hides the detail of an internal error', async () => {
+        const db = openDatabase(':memory:');
+        const broken = request(createApp(db, { logRequests: false }));
+        db.close();
+        const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+        try {
+            const { body } = await broken.get('/api/cards').expect(500);
+            expect(body.error).toBe('Internal server error');
+        } finally {
+            logged.mockRestore();
+        }
+    });
+
     it('copies the database before an import, so a mistake is recoverable', async () => {
         const fs = require('node:fs');
         const { mkdtempSync } = require('node:fs');
@@ -250,6 +272,24 @@ describe('friendly failures and guards', () => {
         await fileApi.post('/api/import').send(backup()).expect(200);
 
         expect(fs.existsSync(join(dir, 'db.sqlite.pre-import.bak'))).toBe(true);
+    });
+
+    it('names why an import could not back up the database', async () => {
+        const fs = require('node:fs');
+        const { mkdtempSync } = require('node:fs');
+        const { tmpdir } = require('node:os');
+        const { join } = require('node:path');
+        const dir = mkdtempSync(join(tmpdir(), 'ccmot-'));
+        const dbPath = join(dir, 'db.sqlite');
+        const fileApi = request(createApp(openDatabase(dbPath), { logRequests: false }));
+        fs.mkdirSync(`${dbPath}.pre-import.bak`);
+        const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+        try {
+            const { body } = await fileApi.post('/api/import').send(backup()).expect(500);
+            expect(body.error).toContain('Could not write the pre-import backup');
+        } finally {
+            logged.mockRestore();
+        }
     });
 });
 

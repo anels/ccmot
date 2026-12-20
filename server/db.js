@@ -116,6 +116,13 @@ function migrate(db) {
     const hasData = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' LIMIT 1").get();
     if (hasData && !db.memory) {
         const backupPath = `${db.name}.v${version}.bak`;
+        // Fold the WAL into the file first: a copy of the main file alone would miss it.
+        const [{ busy }] = db.pragma('wal_checkpoint(TRUNCATE)');
+        if (busy) {
+            // A busy checkpoint leaves the backup incomplete, and migrating under
+            // another connection risks the data it is meant to protect.
+            throw new Error(`The database ${db.name} is in use; close other connections and start the server again`);
+        }
         fs.copyFileSync(db.name, backupPath);
         console.log(`Database backed up to ${backupPath} before migrating`);
     }
@@ -136,7 +143,13 @@ function openDatabase(dbPath = process.env.CCMOT_DB_PATH || DEFAULT_DB_PATH) {
         fs.mkdirSync(path.dirname(dbPath), { recursive: true });
     }
     const db = new Database(dbPath);
-    migrate(db);
+    try {
+        migrate(db);
+    } catch (err) {
+        // A failed migration leaves no open handle behind.
+        db.close();
+        throw err;
+    }
     db.pragma('foreign_keys = ON');
     // Readers no longer block the writer, for the LAN use CCMOT_HOST allows.
     db.pragma('journal_mode = WAL');

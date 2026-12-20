@@ -7,7 +7,7 @@ import { Modal } from './Modal';
 import { PageHeader } from './PageHeader';
 import type { Offer } from '../types';
 import { Trash2, Calendar, Info, CreditCard, Edit2, ExternalLink, ChevronDown } from 'lucide-react';
-import { cn } from '../lib/utils';
+import { cn, isSafeOfferUrl } from '../lib/utils';
 import { formatExpiry, getOfferExpiry, historyLostBy } from '../lib/lifecycle';
 import { useSubmit } from '../hooks/useSubmit';
 import { OFFER_SEARCH_FIELDS } from '../lib/search';
@@ -475,7 +475,7 @@ const OfferManager: React.FC = () => {
 
                             <p className="text-sm text-foreground/90 font-medium mb-2 leading-snug">{offer.description}</p>
 
-                            {offer.url && !isPast && (
+                            {isSafeOfferUrl(offer.url) && !isPast && (
                                 <a
                                     href={offer.url}
                                     target="_blank"
