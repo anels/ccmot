@@ -29,7 +29,11 @@ beforeAll(async () => {
     const type = await seed('card-types', { id: 't-1', name: 'Sapphire', issuer: 'Chase', color: '#1a73e8' });
     await seed('cards', { id: 'c-1', name: 'Chase Freedom', issuer: 'Chase', last4: '1234', color: '#4285f4', cardTypeId: type.id });
     await seed('cards', { id: 'c-2', name: 'Amex Gold', issuer: 'Amex', last4: '5678', color: '#f4b400' });
-    const soon = new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10);
+    // A local date, as the CLI reads expiry dates: a UTC date is a day ahead
+    // once the local date falls behind UTC.
+    const soonDate = new Date();
+    soonDate.setDate(soonDate.getDate() + 3);
+    const soon = `${soonDate.getFullYear()}-${String(soonDate.getMonth() + 1).padStart(2, '0')}-${String(soonDate.getDate()).padStart(2, '0')}`;
     await seed('offers', { id: 'o-1', merchantName: 'Amazon', description: 'Spend 100 get 20', category: 'Shopping', expiryDate: soon });
     await seed('offers', { id: 'o-2', merchantName: 'Amazon Web', description: 'Cloud credit', category: 'Shopping' });
     await seed('rewards', { id: 'r-1', cardTypeId: type.id, category: 'Dining', rewardValue: 3, rewardUnit: '%' });
