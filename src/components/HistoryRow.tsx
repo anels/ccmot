@@ -7,6 +7,7 @@ import type { TrackedItem } from '../lib/dashboard';
 import { getOfferExpiry } from '../lib/lifecycle';
 import { STATUS_COLORS, STATUS_DOT } from '../lib/constants';
 import { EntityThumb } from './EntityThumb';
+import { useMerchantLogo } from '../hooks/useMerchantLogo';
 
 interface HistoryRowProps {
     item: TrackedItem;
@@ -24,6 +25,7 @@ export const HistoryRow: React.FC<HistoryRowProps> = ({ item, onUpdateStatus, on
     const { date: expiryDate, isPast } = getOfferExpiry(item.offer);
     // A used or awarded offer never expires, even once its date has passed.
     const isLapsed = status === 'Expired' && isPast;
+    const merchantLogo = useMerchantLogo(item.offer);
 
     return (
         <div
@@ -34,7 +36,7 @@ export const HistoryRow: React.FC<HistoryRowProps> = ({ item, onUpdateStatus, on
         >
             <EntityThumb
                 name={item.offer.merchantName}
-                image={item.offer.logo}
+                image={merchantLogo}
                 className="w-7 h-7 rounded-md text-[10px] shrink-0"
             />
 

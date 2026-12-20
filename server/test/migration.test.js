@@ -47,7 +47,7 @@ describe('openDatabase', () => {
     it('creates the schema in a new file', () => {
         const db = openDatabase(dbPath);
 
-        expect(db.pragma('user_version', { simple: true })).toBe(2);
+        expect(db.pragma('user_version', { simple: true })).toBe(3);
         expect(db.prepare('SELECT COUNT(*) FROM cards').pluck().get()).toBe(0);
         expect(fs.existsSync(`${dbPath}.v0.bak`)).toBe(false);
         db.close();
@@ -127,7 +127,7 @@ describe('openDatabase', () => {
         openDatabase(dbPath).close();
         const db = openDatabase(dbPath);
 
-        expect(db.pragma('user_version', { simple: true })).toBe(2);
+        expect(db.pragma('user_version', { simple: true })).toBe(3);
         expect(fs.existsSync(`${dbPath}.v1.bak`)).toBe(false);
         db.close();
     });
@@ -146,7 +146,8 @@ describe('openDatabase', () => {
 
         const db = openDatabase(dbPath);
 
-        expect(db.pragma('user_version', { simple: true })).toBe(2);
+        expect(db.pragma('user_version', { simple: true })).toBe(3);
+        expect(db.prepare("SELECT name FROM sqlite_master WHERE name = 'merchant_logos'").pluck().get()).toBe('merchant_logos');
         expect(db.prepare('SELECT id, image FROM card_types').get()).toEqual({ id: 't1', image: null });
         expect(db.prepare('SELECT id, logo FROM offers').get()).toEqual({ id: 'o1', logo: null });
         expect(fs.existsSync(`${dbPath}.v1.bak`)).toBe(true);

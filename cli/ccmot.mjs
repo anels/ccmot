@@ -8,7 +8,7 @@ import { randomUUID } from 'node:crypto';
 import { realpathSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-const RESOURCES = ['card-types', 'cards', 'offers', 'tracked-offers', 'rewards'];
+const RESOURCES = ['card-types', 'cards', 'offers', 'tracked-offers', 'merchant-logos', 'rewards'];
 
 const ALIASES = {
     cards: 'cards',
@@ -16,6 +16,9 @@ const ALIASES = {
     rewards: 'rewards',
     'card-types': 'card-types',
     cardtypes: 'card-types',
+    'merchant-logos': 'merchant-logos',
+    merchantlogos: 'merchant-logos',
+    merchants: 'merchant-logos',
     tracked: 'tracked-offers',
     'tracked-offers': 'tracked-offers',
     trackedoffers: 'tracked-offers',
@@ -27,6 +30,7 @@ const FIELDS = {
     cards: ['name', 'issuer', 'last4', 'color', 'cardHolder', 'notes', 'cardTypeId'],
     offers: ['merchantName', 'description', 'terms', 'category', 'expiryDate', 'url', 'logo'],
     'tracked-offers': ['offerId', 'cardId', 'status', 'dateAdded'],
+    'merchant-logos': ['merchantKey', 'image'],
     rewards: ['cardTypeId', 'category', 'rewardValue', 'rewardUnit', 'description'],
 };
 
@@ -378,6 +382,7 @@ const FIELD_HELP = `Fields per resource (camelCase, as the API stores them):
   card-types     name, issuer, color, image
   offers         merchantName, description, terms, category, expiryDate, url, logo
   tracked-offers offerId, cardId, status, dateAdded
+  merchant-logos merchantKey, image
   rewards        cardTypeId, category, rewardValue, rewardUnit, description
 Tracked offer status is one of: ${STATUSES.join(', ')}.`;
 

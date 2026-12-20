@@ -114,7 +114,7 @@ describe('reads', () => {
 
     it('exports the full import shape', async () => {
         const data = (await run(['export'])).json();
-        expect(Object.keys(data).sort()).toEqual(['cardTypes', 'cards', 'offers', 'rewards', 'trackedOffers']);
+        expect(Object.keys(data).sort()).toEqual(['cardTypes', 'cards', 'merchantLogos', 'offers', 'rewards', 'trackedOffers']);
         expect(data.offers).toHaveLength(2);
     });
 });

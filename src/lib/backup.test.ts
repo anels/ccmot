@@ -6,7 +6,7 @@ const upgrade = (data: unknown) => upgradeBackup(data as Partial<AppData>);
 
 describe('upgradeBackup', () => {
     it('returns empty collections for an empty backup', () => {
-        expect(upgrade({})).toEqual({ cards: [], offers: [], trackedOffers: [], cardTypes: [], rewards: [] });
+        expect(upgrade({})).toEqual({ cards: [], offers: [], trackedOffers: [], cardTypes: [], merchantLogos: [], rewards: [] });
     });
 
     it('fills the optional fields of a card', () => {

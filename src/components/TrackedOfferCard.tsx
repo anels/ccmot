@@ -7,6 +7,7 @@ import type { TrackedItem } from '../lib/dashboard';
 import { getOfferExpiry } from '../lib/lifecycle';
 import { STATUS_COLORS, STATUS_DOT, getCategoryColor } from '../lib/constants';
 import { EntityThumb } from './EntityThumb';
+import { useMerchantLogo } from '../hooks/useMerchantLogo';
 
 interface TrackedOfferCardProps {
     item: TrackedItem;
@@ -113,6 +114,7 @@ export const TrackedOfferCard: React.FC<TrackedOfferCardProps> = ({ item, group,
     const rows = group && group.length > 1 ? group : [item];
     const grouped = rows.length > 1;
     const catColor = getCategoryColor(item.offer.category || 'Other');
+    const merchantLogo = useMerchantLogo(item.offer);
     const { date: expiryDate, daysLeft, isPast, isSoon } = getOfferExpiry(item.offer);
     // A used or awarded offer never expires, even once its date has passed.
     const isExpired = rows.every(row => row.state.status === 'Expired');
@@ -138,7 +140,7 @@ export const TrackedOfferCard: React.FC<TrackedOfferCardProps> = ({ item, group,
                     <div className="flex items-start gap-2.5 min-w-0 flex-1">
                         <EntityThumb
                             name={item.offer.merchantName}
-                            image={item.offer.logo}
+                            image={merchantLogo}
                             className={cn("w-8 h-8 rounded-md text-xs shrink-0", isExpired && "opacity-60")}
                         />
                         <div className="min-w-0 flex-1">

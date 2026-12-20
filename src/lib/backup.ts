@@ -72,6 +72,7 @@ export function upgradeBackup(data: Partial<AppData>): AppData {
         offers: normalizedOffers,
         trackedOffers: normalizedTrackedOffers,
         cardTypes: normalizedCardTypes,
+        merchantLogos: data.merchantLogos || [],
         rewards: normalizedRewards
     };
 }

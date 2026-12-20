@@ -14,6 +14,7 @@ const tracked = (id: string, offerId: string, status: OfferStatus = 'Added'): Tr
 const data = (overrides: Partial<AppData> = {}): AppData => ({
     cards: [{ id: 'c1', name: 'Everyday', issuer: 'Amex', last4: '1234', color: '#000000' }],
     cardTypes: [{ id: 't1', name: 'Gold', issuer: 'Amex', color: '#B8860B' }],
+    merchantLogos: [],
     rewards: [],
     offers: [],
     trackedOffers: [],

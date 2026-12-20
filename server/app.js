@@ -121,6 +121,12 @@ const RESOURCES = [
         },
     },
     {
+        key: 'merchantLogos', path: 'merchant-logos', table: 'merchant_logos',
+        columns: ['merchantKey', 'image'],
+        required: ['merchantKey', 'image'],
+        checks: { image: { test: isImage, expected: IMAGE_PROBLEM } },
+    },
+    {
         key: 'rewards', path: 'rewards', table: 'rewards',
         columns: ['cardTypeId', 'category', 'rewardValue', 'rewardUnit', 'description'],
         required: ['cardTypeId', 'category'],
@@ -242,6 +248,9 @@ function createApp(db, { allowedOrigins, logRequests = true } = {}) {
             } catch (err) {
                 if (resource.key === 'trackedOffers' && isConstraint(err) && err.message.includes('tracked_offers.offerId')) {
                     throw new HttpError(400, 'This offer is already tracked on this card');
+                }
+                if (resource.key === 'merchantLogos' && isConstraint(err) && err.message.includes('merchant_logos.merchantKey')) {
+                    throw new HttpError(400, 'This merchant already has a logo');
                 }
                 throw err;
             }

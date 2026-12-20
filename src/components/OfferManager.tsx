@@ -13,6 +13,8 @@ import { useSubmit } from '../hooks/useSubmit';
 import { OFFER_SEARCH_FIELDS } from '../lib/search';
 import { getCategoryColor } from '../lib/constants';
 import { listCategories, similarBuiltin } from '../lib/categories';
+import { merchantKey, resolveMerchantLogo } from '../lib/merchantLogo';
+import { BRAND_LOGOS } from '../lib/brandLogos';
 import { CategoryIcon } from './CategoryIcon';
 import { EntityThumb } from './EntityThumb';
 import { ImageField } from './ImageField';
@@ -26,8 +28,10 @@ const OfferManager: React.FC = () => {
     const offers = useStore(state => state.offers);
     const trackedOffers = useStore(state => state.trackedOffers);
     const rewards = useStore(state => state.rewards);
+    const merchantLogos = useStore(state => state.merchantLogos);
     const saveOffer = useStore(state => state.saveOffer);
     const deleteOffer = useStore(state => state.deleteOffer);
+    const setMerchantLogo = useStore(state => state.setMerchantLogo);
     const [isSaving, submit] = useSubmit();
     const [isFormOpen, setIsFormOpen] = useState(false);
     const [editingId, setEditingId] = useState<string | null>(null);
@@ -62,9 +66,9 @@ const OfferManager: React.FC = () => {
 
     // Same-merchant offers already on record: a heads-up against a double entry,
     // since one merchant often carries several offers at once.
-    const merchantKey = formData.merchantName.trim().toLowerCase();
-    const sameMerchant = !editingId && merchantKey
-        ? offers.filter(offer => offer.merchantName.trim().toLowerCase() === merchantKey)
+    const merchantSearchKey = formData.merchantName.trim().toLowerCase();
+    const sameMerchant = !editingId && merchantSearchKey
+        ? offers.filter(offer => offer.merchantName.trim().toLowerCase() === merchantSearchKey)
         : [];
 
     // Changes whenever the form is reset or loaded, so a late save leaves a newer form alone
@@ -97,7 +101,7 @@ const OfferManager: React.FC = () => {
             expiryDate: offer.expiryDate,
             category: offer.category || 'Shopping', // Fallback for existing
             url: offer.url || '',
-            logo: offer.logo || '',
+            logo: resolveMerchantLogo(offer.merchantName, merchantLogos, offer.logo, BRAND_LOGOS) || '',
         });
         setEditingId(offer.id);
         setIsFormOpen(true);
@@ -122,7 +126,11 @@ const OfferManager: React.FC = () => {
         const session = formSession.current;
         const result = await saveOffer(formData, cardIdsToSave, editingId ?? undefined);
         // On failure the store has reported it; keep the form so the input is not lost
-        if (result.ok && session === formSession.current) resetForm();
+        if (result.ok && session === formSession.current) {
+            // The logo belongs to the merchant, so every offer of it picks it up.
+            await setMerchantLogo(merchantKey(formData.merchantName), formData.logo || undefined);
+            resetForm();
+        }
     });
 
     const handleSubmit = (e: React.FormEvent) => {
@@ -270,7 +278,7 @@ const OfferManager: React.FC = () => {
                                 label="Merchant Logo"
                                 value={formData.logo}
                                 onChange={(logo) => setFormData(prev => ({ ...prev, logo }))}
-                                hint="Optional. PNG, JPEG or WebP; resized to 512 px."
+                                hint="Optional and shared by every offer from this merchant. PNG, JPEG or WebP; resized to 512 px."
                                 previewClassName="w-12 h-12"
                             />
                             <div>
@@ -467,7 +475,7 @@ const OfferManager: React.FC = () => {
                                 <div className="flex items-start gap-2.5 min-w-0">
                                     <EntityThumb
                                         name={offer.merchantName}
-                                        image={offer.logo}
+                                        image={resolveMerchantLogo(offer.merchantName, merchantLogos, offer.logo, BRAND_LOGOS)}
                                         className="w-8 h-8 rounded-md text-xs shrink-0"
                                     />
                                     <div className="min-w-0">

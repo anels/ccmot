@@ -12,7 +12,7 @@ const offer = { id: 'o1', merchantName: 'Best Buy', description: 'Spend $100, ge
 const tracked = { id: 'x1', offerId: 'o1', cardId: 'c1', status: 'Added', dateAdded: '2029-12-01T00:00:00.000Z' };
 const reward = { id: 'r1', cardTypeId: 't1', category: 'Dining', rewardValue: 4, rewardUnit: '%', description: '' };
 
-const backup = () => ({ cardTypes: [cardType], cards: [card], offers: [offer], trackedOffers: [tracked], rewards: [reward] });
+const backup = () => ({ cardTypes: [cardType], cards: [card], offers: [offer], trackedOffers: [tracked], merchantLogos: [], rewards: [reward] });
 
 let api;
 
@@ -178,6 +178,31 @@ describe('images', () => {
         const { body } = await api.put('/api/offers/o1').send({ logo: big }).expect(400);
 
         expect(body.error).toBe('offers[o1]: logo must be a png, jpeg or webp data URL no larger than 512 KiB');
+    });
+});
+
+describe('merchant logos', () => {
+    const logo = { id: 'l1', merchantKey: 'best buy', image: 'data:image/png;base64,iVBORw0KGgo=' };
+
+    it('keeps one logo per merchant key', async () => {
+        await seed();
+        await api.post('/api/merchant-logos').send(logo).expect(200);
+
+        expect((await initialData()).merchantLogos).toEqual([logo]);
+    });
+
+    it('rejects a second logo for the same merchant', async () => {
+        await seed();
+        await api.post('/api/merchant-logos').send(logo).expect(200);
+
+        const { body } = await api.post('/api/merchant-logos').send({ ...logo, id: 'l2' }).expect(400);
+        expect(body.error).toBe('This merchant already has a logo');
+    });
+
+    it('validates the image like a card image', async () => {
+        await seed();
+
+        await api.post('/api/merchant-logos').send({ ...logo, image: 'https://example.com/x.png' }).expect(400);
     });
 });
 

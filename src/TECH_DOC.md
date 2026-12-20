@@ -13,7 +13,7 @@ CCMOT is a local, single-user credit card offer tracker. A React frontend holds 
 
 ## Data model
 
-Five tables, camelCase columns end to end (database, API, frontend types). `?` marks a nullable column.
+Six tables, camelCase columns end to end (database, API, frontend types). `?` marks a nullable column.
 
 | Table | Columns |
 |---|---|
@@ -21,6 +21,7 @@ Five tables, camelCase columns end to end (database, API, frontend types). `?` m
 | `cards` | id, name, issuer, last4, color, cardHolder?, notes?, cardTypeId? |
 | `offers` | id, merchantName, description, terms?, category, expiryDate?, url?, logo? |
 | `tracked_offers` | id, offerId, cardId, status, dateAdded; UNIQUE (offerId, cardId) |
+| `merchant_logos` | id, merchantKey, image; UNIQUE (merchantKey) |
 | `rewards` | id, cardTypeId, category, rewardValue, rewardUnit, description? |
 
 `card_types.image` and `offers.logo` hold optional png/jpeg/webp data URLs (card art and merchant logo). `tracked_offers.status` is one of `Added`, `Used`, `Awarded`, `Expired` (the `STATUSES` array in `server/app.js`, mirrored by `OfferStatus` in `src/types.ts` and by the CLI's own `STATUSES` in `cli/ccmot.mjs`; `server/test/statuses.test.js` fails when they differ). `rewards.rewardUnit` is one of `%`, `x`, `points`. Row ids are client-generated UUIDs.
@@ -31,7 +32,7 @@ Foreign keys and cascades:
 - Deleting a card type deletes its rewards. Its `beforeDelete` hook first copies the type's issuer and color onto its cards, so each card keeps the look the type gave it; `ON DELETE SET NULL` then clears `cardTypeId`.
 - The import path applies the same treatment to backups that predate the constraints: a dangling link is cleared where it is optional, otherwise the row is skipped.
 
-Schema versions: the version is stored in `PRAGMA user_version`. `server/db.js` runs pending migrations from the `MIGRATIONS` array on startup; to change the schema, append a new function, never edit an existing one. A file-backed database is copied to `<path>.v<n>.bak` before a migration runs. Version 1 rebuilt pre-versioning databases with the constraints above; version 2 added `card_types.image` and `offers.logo`.
+Schema versions: the version is stored in `PRAGMA user_version`. `server/db.js` runs pending migrations from the `MIGRATIONS` array on startup; to change the schema, append a new function, never edit an existing one. A file-backed database is copied to `<path>.v<n>.bak` before a migration runs. Version 1 rebuilt pre-versioning databases with the constraints above; version 2 added `card_types.image` and `offers.logo`; version 3 added `merchant_logos`, one picture per normalized merchant name.
 
 ## API
 
@@ -39,7 +40,7 @@ The backend serves `/api` on `127.0.0.1:3001` (host overridable with `CCMOT_HOST
 
 | Method and path | Purpose |
 |---|---|
-| `GET /api/initial-data` | every table in one response, keyed `cardTypes`, `cards`, `offers`, `trackedOffers`, `rewards` |
+| `GET /api/initial-data` | every table in one response, keyed `cardTypes`, `cards`, `offers`, `trackedOffers`, `merchantLogos`, `rewards` |
 | `GET /api/<resource>` | list rows |
 | `POST /api/<resource>` | create; returns the stored row |
 | `PUT /api/<resource>/:id` | update only the fields present in the body; 404 for an unknown id |
@@ -47,7 +48,7 @@ The backend serves `/api` on `127.0.0.1:3001` (host overridable with `CCMOT_HOST
 | `PUT /api/offers/:id/with-cards` | save an offer and its tracked rows in one transaction |
 | `POST /api/import` | replace every table with the payload, or change nothing |
 
-`<resource>` paths: `card-types`, `cards`, `offers`, `tracked-offers`, `rewards`.
+`<resource>` paths: `card-types`, `cards`, `offers`, `tracked-offers`, `merchant-logos`, `rewards`.
 
 **Saving an offer with its cards.** The body is `{ offer, cardIds, isNew, seenRowIds }`. Rows on kept cards keep their status, cards without a row get one as `Added`, and rows in `seenRowIds` whose card is no longer wanted are removed. A row the caller never saw is kept, so an out-of-date caller cannot delete another client's row. Everything happens or nothing does.
 
