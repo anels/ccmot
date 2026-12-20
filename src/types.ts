@@ -46,8 +46,16 @@ export type AppData = {
     offers: Offer[];
     trackedOffers: TrackedOffer[];
     cardTypes: CardType[];
+    merchantLogos: MerchantLogo[];
     rewards: Reward[];
 };
+
+/** One picture for every offer of a merchant, keyed by its normalized name. */
+export interface MerchantLogo {
+    id: string;
+    merchantKey: string;
+    image: string;
+}
 
 export interface CardType {
     id: string;

@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { CreditCard, Offer, AppData, OfferStatus, CardType, Reward } from '../types';
+import type { CreditCard, Offer, AppData, OfferStatus, CardType, MerchantLogo, Reward } from '../types';
 import { v4 as uuidv4 } from 'uuid';
 import { api, decodeAppData } from '../api/client';
 import { upgradeBackup } from './backup';
@@ -45,6 +45,9 @@ interface AppState extends AppData {
     updateCardType: (id: string, updates: Partial<CardType>) => Promise<WriteResult>;
     deleteCardType: (id: string) => Promise<WriteResult>;
 
+    /** One picture for every offer of a merchant; undefined removes it. */
+    setMerchantLogo: (merchantKey: string, image: string | undefined) => Promise<WriteResult>;
+
     addReward: (reward: RewardInput) => Promise<WriteResult>;
     updateReward: (id: string, updates: Partial<Reward>) => Promise<WriteResult>;
     deleteReward: (id: string) => Promise<WriteResult>;
@@ -87,6 +90,7 @@ export const useStore = create<AppState>((set, get) => {
         offers: [],
         trackedOffers: [],
         cardTypes: [],
+        merchantLogos: [],
         rewards: [],
         isLoading: false,
         error: null,
@@ -217,6 +221,7 @@ export const useStore = create<AppState>((set, get) => {
                 offers: state.offers,
                 trackedOffers: state.trackedOffers,
                 cardTypes: state.cardTypes,
+                merchantLogos: state.merchantLogos,
                 rewards: state.rewards,
             };
         },
@@ -248,6 +253,27 @@ export const useStore = create<AppState>((set, get) => {
                 ),
                 rewards: state.rewards.filter(r => r.cardTypeId !== id),
             })),
+
+        setMerchantLogo: async (merchantKey, image) => {
+            const existing = get().merchantLogos.find(logo => logo.merchantKey === merchantKey);
+            if (existing) {
+                return image
+                    ? write('Failed to update merchant logo',
+                        () => api.updateMerchantLogo(existing.id, { image }),
+                        state => ({
+                            merchantLogos: state.merchantLogos.map(logo =>
+                                logo.id === existing.id ? { ...logo, image } : logo),
+                        }))
+                    : write('Failed to remove merchant logo',
+                        () => api.deleteMerchantLogo(existing.id),
+                        state => ({ merchantLogos: state.merchantLogos.filter(logo => logo.id !== existing.id) }));
+            }
+            if (!image) return { ok: true };
+            const logo: MerchantLogo = { id: uuidv4(), merchantKey, image };
+            return write('Failed to save merchant logo',
+                () => api.addMerchantLogo(logo),
+                state => ({ merchantLogos: [...state.merchantLogos, logo] }));
+        },
 
         updateReward: async (id, updates) => write('Failed to update reward',
             () => api.updateReward(id, updates),

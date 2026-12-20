@@ -15,6 +15,6 @@ describe('server startup', () => {
 
         expect(result.status).toBe(1);
         expect(result.stderr).toContain('EADDRNOTAVAIL');
-        expect(result.stdout).not.toContain('Server is running');
+        expect(result.stdout).not.toContain('API server is running');
     }, 15_000);
 });

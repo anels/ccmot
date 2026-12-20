@@ -54,6 +54,10 @@ function isImage(value) {
     return Boolean(match) && Buffer.byteLength(match[2], 'base64') <= MAX_IMAGE_BYTES;
 }
 
+// Mirrors merchantKey() in src/lib/merchantLogo.ts: the app only matches a key
+// in this exact shape, so the API refuses any other.
+const normalizeMerchantKey = (value) => value.trim().toLowerCase().replace(/\s+/g, ' ');
+
 // Today as YYYY-MM-DD in the server's local time.
 function todayStamp() {
     const now = new Date();
@@ -118,6 +122,18 @@ const RESOURCES = [
         checks: {
             status: { test: value => STATUSES.includes(value), expected: `must be one of ${STATUSES.join(', ')}` },
             dateAdded: { test: isTimestamp, expected: 'must be a timestamp, as in 2026-01-31T00:00:00.000Z' },
+        },
+    },
+    {
+        key: 'merchantLogos', path: 'merchant-logos', table: 'merchant_logos',
+        columns: ['merchantKey', 'image'],
+        required: ['merchantKey', 'image'],
+        checks: {
+            image: { test: isImage, expected: IMAGE_PROBLEM },
+            merchantKey: {
+                test: value => typeof value === 'string' && value === normalizeMerchantKey(value),
+                expected: 'must be a trimmed, lowercase merchant name',
+            },
         },
     },
     {
@@ -242,6 +258,9 @@ function createApp(db, { allowedOrigins, logRequests = true } = {}) {
             } catch (err) {
                 if (resource.key === 'trackedOffers' && isConstraint(err) && err.message.includes('tracked_offers.offerId')) {
                     throw new HttpError(400, 'This offer is already tracked on this card');
+                }
+                if (resource.key === 'merchantLogos' && isConstraint(err) && err.message.includes('merchant_logos.merchantKey')) {
+                    throw new HttpError(400, 'This merchant already has a logo');
                 }
                 throw err;
             }

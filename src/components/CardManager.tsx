@@ -10,6 +10,7 @@ import { cn, getReadableTextColor } from '../lib/utils';
 import { ISSUER_COLORS } from '../lib/constants';
 import { CardTypeModal } from './CardTypeModal';
 import { RewardConfig } from './RewardConfig';
+import { IssuerMark } from './IssuerMark';
 import { useSubmit } from '../hooks/useSubmit';
 
 const CARD_SEARCH_FIELDS: (keyof CreditCard)[] = ['name', 'issuer', 'last4', 'cardHolder', 'notes'];
@@ -329,7 +330,7 @@ const CardManager: React.FC = () => {
                                             <div className="absolute bottom-0 left-0 p-32 bg-black/10 rounded-full blur-3xl -ml-16 -mb-16 pointer-events-none"></div>
 
                                             <div className="relative z-10 flex justify-between items-start">
-                                                <span className="font-bold tracking-widest text-sm shadow-black/20 text-shadow-sm uppercase">{formData.issuer}</span>
+                                                <IssuerMark issuer={formData.issuer} className="h-5 w-5" />
                                                 <CardIcon className="w-8 h-8 opacity-80 drop-shadow-md" />
                                             </div>
                                             <div className="relative z-10">
@@ -398,7 +399,7 @@ const CardManager: React.FC = () => {
 
                                     <div className="relative z-10 flex justify-between items-start">
                                         <div className="flex flex-col">
-                                            <span className="font-semibold tracking-wider text-xs drop-shadow-sm">{card.issuer}</span>
+                                            <IssuerMark issuer={card.issuer} className="h-4 w-4" />
                                             {(() => {
                                                 const type = cardTypes.find(t => t.id === card.cardTypeId);
                                                 return type ? (

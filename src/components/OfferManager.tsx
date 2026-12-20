@@ -13,6 +13,8 @@ import { useSubmit } from '../hooks/useSubmit';
 import { OFFER_SEARCH_FIELDS } from '../lib/search';
 import { getCategoryColor } from '../lib/constants';
 import { listCategories, similarBuiltin } from '../lib/categories';
+import { merchantKey, resolveMerchantLogo } from '../lib/merchantLogo';
+import { BRAND_LOGOS } from '../lib/brandLogos';
 import { CategoryIcon } from './CategoryIcon';
 import { EntityThumb } from './EntityThumb';
 import { ImageField } from './ImageField';
@@ -26,8 +28,10 @@ const OfferManager: React.FC = () => {
     const offers = useStore(state => state.offers);
     const trackedOffers = useStore(state => state.trackedOffers);
     const rewards = useStore(state => state.rewards);
+    const merchantLogos = useStore(state => state.merchantLogos);
     const saveOffer = useStore(state => state.saveOffer);
     const deleteOffer = useStore(state => state.deleteOffer);
+    const setMerchantLogo = useStore(state => state.setMerchantLogo);
     const [isSaving, submit] = useSubmit();
     const [isFormOpen, setIsFormOpen] = useState(false);
     const [editingId, setEditingId] = useState<string | null>(null);
@@ -62,16 +66,20 @@ const OfferManager: React.FC = () => {
 
     // Same-merchant offers already on record: a heads-up against a double entry,
     // since one merchant often carries several offers at once.
-    const merchantKey = formData.merchantName.trim().toLowerCase();
-    const sameMerchant = !editingId && merchantKey
-        ? offers.filter(offer => offer.merchantName.trim().toLowerCase() === merchantKey)
+    const merchantSearchKey = formData.merchantName.trim().toLowerCase();
+    const sameMerchant = !editingId && merchantSearchKey
+        ? offers.filter(offer => offer.merchantName.trim().toLowerCase() === merchantSearchKey)
         : [];
 
     // Changes whenever the form is reset or loaded, so a late save leaves a newer form alone
     const formSession = useRef(0);
+    // The merchant logo is shared by every offer of the merchant, so it is only
+    // written when the person actually picked or cleared one in this form.
+    const [logoDirty, setLogoDirty] = useState(false);
 
     const resetForm = () => {
         formSession.current += 1;
+        setLogoDirty(false);
         setFormData({
             merchantName: '',
             description: '',
@@ -97,8 +105,11 @@ const OfferManager: React.FC = () => {
             expiryDate: offer.expiryDate,
             category: offer.category || 'Shopping', // Fallback for existing
             url: offer.url || '',
+            // Only what this offer owns: a shared or built-in logo must not be
+            // saved back as if it were the offer's own.
             logo: offer.logo || '',
         });
+        setLogoDirty(false);
         setEditingId(offer.id);
         setIsFormOpen(true);
         // Pre-select cards that are already tracking this offer
@@ -122,7 +133,13 @@ const OfferManager: React.FC = () => {
         const session = formSession.current;
         const result = await saveOffer(formData, cardIdsToSave, editingId ?? undefined);
         // On failure the store has reported it; keep the form so the input is not lost
-        if (result.ok && session === formSession.current) resetForm();
+        if (result.ok && session === formSession.current) {
+            if (logoDirty) {
+                // The logo belongs to the merchant, so every offer of it picks it up.
+                await setMerchantLogo(merchantKey(formData.merchantName), formData.logo || undefined);
+            }
+            if (session === formSession.current) resetForm();
+        }
     });
 
     const handleSubmit = (e: React.FormEvent) => {
@@ -269,8 +286,11 @@ const OfferManager: React.FC = () => {
                             <ImageField
                                 label="Merchant Logo"
                                 value={formData.logo}
-                                onChange={(logo) => setFormData(prev => ({ ...prev, logo }))}
-                                hint="Optional. PNG, JPEG or WebP; resized to 512 px."
+                                onChange={(logo) => {
+                                    setLogoDirty(true);
+                                    setFormData(prev => ({ ...prev, logo }));
+                                }}
+                                hint="Optional and shared by every offer from this merchant. PNG, JPEG or WebP; resized to 512 px."
                                 previewClassName="w-12 h-12"
                             />
                             <div>
@@ -467,7 +487,7 @@ const OfferManager: React.FC = () => {
                                 <div className="flex items-start gap-2.5 min-w-0">
                                     <EntityThumb
                                         name={offer.merchantName}
-                                        image={offer.logo}
+                                        image={resolveMerchantLogo(offer.merchantName, merchantLogos, offer.logo, BRAND_LOGOS)}
                                         className="w-8 h-8 rounded-md text-xs shrink-0"
                                     />
                                     <div className="min-w-0">

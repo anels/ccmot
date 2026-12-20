@@ -6,7 +6,19 @@ const upgrade = (data: unknown) => upgradeBackup(data as Partial<AppData>);
 
 describe('upgradeBackup', () => {
     it('returns empty collections for an empty backup', () => {
-        expect(upgrade({})).toEqual({ cards: [], offers: [], trackedOffers: [], cardTypes: [], rewards: [] });
+        expect(upgrade({})).toEqual({ cards: [], offers: [], trackedOffers: [], cardTypes: [], merchantLogos: [], rewards: [] });
+    });
+
+    it('keeps the pictures a backup carries', () => {
+        const merchantLogo = { id: 'l1', merchantKey: 'best buy', image: 'data:image/png;base64,iVBORw0KGgo=' };
+
+        const data = upgrade({
+            cardTypes: [{ id: 't1', name: 'Gold', issuer: 'Amex', color: '#000000', image: merchantLogo.image }],
+            merchantLogos: [merchantLogo],
+        });
+
+        expect(data.cardTypes[0].image).toBe(merchantLogo.image);
+        expect(data.merchantLogos).toEqual([merchantLogo]);
     });
 
     it('fills the optional fields of a card', () => {

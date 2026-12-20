@@ -4,6 +4,7 @@ import type { Offer, CreditCard as CreditCardType, TrackedOffer } from '../types
 import { format } from 'date-fns';
 import { getCategoryColor } from '../lib/constants';
 import { EntityThumb } from './EntityThumb';
+import { useMerchantLogo } from '../hooks/useMerchantLogo';
 import { useSubmit } from '../hooks/useSubmit';
 import type { WriteResult } from '../lib/store';
 import { cn, isSafeOfferUrl } from '../lib/utils';
@@ -19,6 +20,7 @@ interface CatalogOfferCardProps {
 export const CatalogOfferCard: React.FC<CatalogOfferCardProps> = ({ offer, cards, trackedOffers, onTrackOffer }) => {
     const [selectedCardId, setSelectedCardId] = useState<string>('');
     const [isSaving, submit] = useSubmit();
+    const logo = useMerchantLogo(offer);
     const catColor = getCategoryColor(offer.category || 'Other');
 
     const alreadyTrackedCards = trackedOffers
@@ -48,7 +50,7 @@ export const CatalogOfferCard: React.FC<CatalogOfferCardProps> = ({ offer, cards
                 <div className="flex items-start gap-2.5 min-w-0 flex-1">
                     <EntityThumb
                         name={offer.merchantName}
-                        image={offer.logo}
+                        image={logo}
                         className="w-8 h-8 rounded-md text-xs shrink-0"
                     />
                     <div className="min-w-0 flex-1">

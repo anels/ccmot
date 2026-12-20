@@ -115,8 +115,21 @@ function migrateToV2(db) {
     `);
 }
 
+// Version 3 shares a merchant's logo across its offers. The key is the
+// normalized merchant name the app computes; old offers keep their own logo,
+// which the app still shows when the merchant has no shared one.
+function migrateToV3(db) {
+    db.exec(`
+        CREATE TABLE merchant_logos (
+            id TEXT PRIMARY KEY,
+            merchantKey TEXT NOT NULL UNIQUE,
+            image TEXT NOT NULL
+        );
+    `);
+}
+
 // MIGRATIONS[n] upgrades a database from user_version n to n + 1.
-const MIGRATIONS = [migrateToV1, migrateToV2];
+const MIGRATIONS = [migrateToV1, migrateToV2, migrateToV3];
 
 function migrate(db) {
     const version = db.pragma('user_version', { simple: true });

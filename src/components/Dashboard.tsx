@@ -19,6 +19,7 @@ const Dashboard: React.FC = () => {
     const trackedOffers = useStore(state => state.trackedOffers);
     const rewards = useStore(state => state.rewards);
     const cardTypes = useStore(state => state.cardTypes);
+    const merchantLogos = useStore(state => state.merchantLogos);
     const trackOffer = useStore(state => state.trackOffer);
     const updateOfferStatus = useStore(state => state.updateOfferStatus);
     const untrackOffer = useStore(state => state.deleteTrackedOffer);
@@ -32,8 +33,8 @@ const Dashboard: React.FC = () => {
     const [historyOpen, setHistoryOpen] = useState(false);
 
     const data = useMemo(
-        () => ({ cards, offers, trackedOffers, rewards, cardTypes }),
-        [cards, offers, trackedOffers, rewards, cardTypes]
+        () => ({ cards, offers, trackedOffers, rewards, cardTypes, merchantLogos }),
+        [cards, offers, trackedOffers, rewards, cardTypes, merchantLogos]
     );
     // Re-renders once the calendar day changes, so a tab left open overnight
     // does not keep showing yesterday's Active and Expired.

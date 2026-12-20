@@ -19,7 +19,7 @@ The port is fixed at 3001. If a server is already running there, leave it runnin
 
 ```bash
 # reads
-node cli/ccmot.mjs list <card-types|cards|offers|tracked-offers|rewards> [--query text] [--status Added|Used|Awarded|Expired] [--expiring-within days]
+node cli/ccmot.mjs list <card-types|cards|offers|tracked-offers|merchant-logos|rewards> [--query text] [--status Added|Used|Awarded|Expired] [--expiring-within days]
 node cli/ccmot.mjs summary [--within days]   # expiring-soon tracked offers, status counts (matching the app: a stored Added row past its expiry counts as Expired), best rewards
 node cli/ccmot.mjs export [--out file]       # full data as JSON, the same shape the import takes
 node cli/ccmot.mjs fields                    # the fields each write command accepts

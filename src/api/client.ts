@@ -1,4 +1,4 @@
-import type { CreditCard, Offer, OfferStatus, AppData, CardType, Reward, TrackedOffer } from '../types';
+import type { CreditCard, Offer, OfferStatus, AppData, CardType, MerchantLogo, Reward, TrackedOffer } from '../types';
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001/api';
 
@@ -94,6 +94,11 @@ export const api = {
             'image' in updates ? { ...updates, image: updates.image ?? null } : updates
         )),
     deleteCardType: (id: string) => fetchJson(`/card-types/${id}`, deleteRequest),
+
+    addMerchantLogo: (logo: MerchantLogo) => fetchJson('/merchant-logos', jsonRequest('POST', logo)),
+    updateMerchantLogo: (id: string, updates: Partial<MerchantLogo>) =>
+        fetchJson(`/merchant-logos/${id}`, jsonRequest('PUT', updates)),
+    deleteMerchantLogo: (id: string) => fetchJson(`/merchant-logos/${id}`, deleteRequest),
 
     addReward: (reward: Reward) => fetchJson('/rewards', jsonRequest('POST', reward)),
     updateReward: (id: string, updates: Partial<Reward>) =>

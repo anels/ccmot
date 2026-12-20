@@ -8,11 +8,12 @@ vi.mock('../api/client', () => ({
         'getInitialData', 'importData', 'addCard', 'updateCard', 'deleteCard', 'saveOffer', 'deleteOffer',
         'addTrackedOffer', 'updateTrackedOfferStatus', 'deleteTrackedOffer',
         'addCardType', 'updateCardType', 'deleteCardType', 'addReward', 'updateReward', 'deleteReward',
+        'addMerchantLogo', 'updateMerchantLogo', 'deleteMerchantLogo',
         'getRawInitialData',
     ].map(name => [name, vi.fn()])),
 }));
 
-const empty = (): AppData => ({ cards: [], offers: [], trackedOffers: [], cardTypes: [], rewards: [] });
+const empty = (): AppData => ({ cards: [], offers: [], trackedOffers: [], cardTypes: [], merchantLogos: [], rewards: [] });
 const card: CreditCard = { id: 'c1', name: 'Gold', issuer: 'Amex', last4: '1234', color: '#000000', cardTypeId: 't1' };
 const offer = { id: 'o1', merchantName: 'Best Buy', description: 'd', terms: '', category: 'Shopping', expiryDate: '2030-01-31' };
 const tracked: TrackedOffer = { id: 'x1', offerId: 'o1', cardId: 'c1', status: 'Added', dateAdded: '2030-01-01T00:00:00.000Z' };
@@ -21,6 +22,7 @@ const filled = (): AppData => ({
     offers: [offer],
     trackedOffers: [tracked],
     cardTypes: [{ id: 't1', name: 'Gold', issuer: 'Amex', color: '#B8860B' }],
+    merchantLogos: [],
     rewards: [{ id: 'r1', cardTypeId: 't1', category: 'Dining', rewardValue: 4, rewardUnit: '%', description: '' }],
 });
 
@@ -86,6 +88,42 @@ describe('a write the server rejects', () => {
         await slow;
 
         expect(data().trackedOffers.map(row => row.cardId)).toEqual(['c1', 'good']);
+    });
+});
+
+describe('merchant logos', () => {
+    const image = 'data:image/png;base64,iVBORw0KGgo=';
+
+    it('creates one for a merchant that has none', async () => {
+        vi.mocked(api.addMerchantLogo).mockResolvedValue({});
+
+        expect(await store().setMerchantLogo('best buy', image)).toEqual({ ok: true });
+        expect(store().merchantLogos).toEqual([{ id: expect.any(String), merchantKey: 'best buy', image }]);
+    });
+
+    it('updates the existing one', async () => {
+        useStore.setState({ merchantLogos: [{ id: 'l1', merchantKey: 'best buy', image: 'old' }] });
+        vi.mocked(api.updateMerchantLogo).mockResolvedValue({});
+
+        await store().setMerchantLogo('best buy', image);
+
+        expect(api.updateMerchantLogo).toHaveBeenCalledWith('l1', { image });
+        expect(store().merchantLogos).toEqual([{ id: 'l1', merchantKey: 'best buy', image }]);
+    });
+
+    it('removes it when the image is cleared', async () => {
+        useStore.setState({ merchantLogos: [{ id: 'l1', merchantKey: 'best buy', image }] });
+        vi.mocked(api.deleteMerchantLogo).mockResolvedValue({});
+
+        await store().setMerchantLogo('best buy', undefined);
+
+        expect(api.deleteMerchantLogo).toHaveBeenCalledWith('l1');
+        expect(store().merchantLogos).toEqual([]);
+    });
+
+    it('does nothing for a merchant that has none and no image', async () => {
+        expect(await store().setMerchantLogo('best buy', undefined)).toEqual({ ok: true });
+        expect(api.addMerchantLogo).not.toHaveBeenCalled();
     });
 });
 

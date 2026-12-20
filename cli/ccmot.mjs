@@ -8,7 +8,7 @@ import { randomUUID } from 'node:crypto';
 import { realpathSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-const RESOURCES = ['card-types', 'cards', 'offers', 'tracked-offers', 'rewards'];
+const RESOURCES = ['card-types', 'cards', 'offers', 'tracked-offers', 'merchant-logos', 'rewards'];
 
 const ALIASES = {
     cards: 'cards',
@@ -16,6 +16,9 @@ const ALIASES = {
     rewards: 'rewards',
     'card-types': 'card-types',
     cardtypes: 'card-types',
+    'merchant-logos': 'merchant-logos',
+    merchantlogos: 'merchant-logos',
+    merchants: 'merchant-logos',
     tracked: 'tracked-offers',
     'tracked-offers': 'tracked-offers',
     trackedoffers: 'tracked-offers',
@@ -27,6 +30,7 @@ const FIELDS = {
     cards: ['name', 'issuer', 'last4', 'color', 'cardHolder', 'notes', 'cardTypeId'],
     offers: ['merchantName', 'description', 'terms', 'category', 'expiryDate', 'url', 'logo'],
     'tracked-offers': ['offerId', 'cardId', 'status', 'dateAdded'],
+    'merchant-logos': ['merchantKey', 'image'],
     rewards: ['cardTypeId', 'category', 'rewardValue', 'rewardUnit', 'description'],
 };
 
@@ -180,6 +184,9 @@ async function resolveOne(base, resource, target) {
         const offers = (await api(base, 'GET', '/offers')).data;
         const merchant = new Map(offers.map((row) => [row.id, row.merchantName]));
         candidates = rows.filter((row) => (merchant.get(row.offerId) || '').toLowerCase().includes(needle));
+    } else if (resource === 'merchant-logos') {
+        const key = target.trim().toLowerCase().replace(/\s+/g, ' ');
+        candidates = rows.filter((row) => row.merchantKey === key);
     } else {
         // rewards have no human-readable unique name; address them by id.
         throw new NotFoundError('rewards are addressed by id; run "ccmot list rewards" to find one');
@@ -345,7 +352,7 @@ Usage:
 
 Commands:
   list <resource> [--query text] [--status s] [--expiring-within days]
-      List cards, card-types, offers, tracked-offers or rewards as JSON.
+      List cards, card-types, offers, tracked-offers, merchant-logos or rewards as JSON.
   summary [--within days]
       Expiring-soon tracked offers (default 7 days), status counts, best rewards.
   export [--out file]
@@ -378,6 +385,7 @@ const FIELD_HELP = `Fields per resource (camelCase, as the API stores them):
   card-types     name, issuer, color, image
   offers         merchantName, description, terms, category, expiryDate, url, logo
   tracked-offers offerId, cardId, status, dateAdded
+  merchant-logos merchantKey, image
   rewards        cardTypeId, category, rewardValue, rewardUnit, description
 Tracked offer status is one of: ${STATUSES.join(', ')}.`;
 
