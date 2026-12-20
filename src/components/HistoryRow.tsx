@@ -5,8 +5,8 @@ import type { OfferStatus } from '../types';
 import { cn } from '../lib/utils';
 import type { TrackedItem } from '../lib/dashboard';
 import { getOfferExpiry } from '../lib/lifecycle';
-import { STATUS_COLORS, STATUS_DOT, getCategoryColor } from '../lib/constants';
-import { CategoryIcon } from './CategoryIcon';
+import { STATUS_COLORS, STATUS_DOT } from '../lib/constants';
+import { EntityThumb } from './EntityThumb';
 
 interface HistoryRowProps {
     item: TrackedItem;
@@ -24,7 +24,6 @@ export const HistoryRow: React.FC<HistoryRowProps> = ({ item, onUpdateStatus, on
     const { date: expiryDate, isPast } = getOfferExpiry(item.offer);
     // A used or awarded offer never expires, even once its date has passed.
     const isLapsed = status === 'Expired' && isPast;
-    const catColor = getCategoryColor(item.offer.category || 'Other');
 
     return (
         <div
@@ -33,9 +32,11 @@ export const HistoryRow: React.FC<HistoryRowProps> = ({ item, onUpdateStatus, on
                 status === 'Expired' && "opacity-60",
             )}
         >
-            <div className={cn("w-7 h-7 rounded-md flex items-center justify-center shrink-0", catColor.tile)}>
-                <CategoryIcon category={item.offer.category} className="w-3.5 h-3.5" strokeWidth={2} />
-            </div>
+            <EntityThumb
+                name={item.offer.merchantName}
+                image={item.offer.logo}
+                className="w-7 h-7 rounded-md text-[10px] shrink-0"
+            />
 
             <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2 min-w-0">
@@ -58,11 +59,19 @@ export const HistoryRow: React.FC<HistoryRowProps> = ({ item, onUpdateStatus, on
                     </span>
                 </div>
                 <div className="text-[11px] text-muted-foreground truncate flex items-center gap-1.5">
-                    <span
-                        className="w-2 h-2 rounded-sm ring-1 ring-border shrink-0"
-                        style={{ backgroundColor: item.card.color }}
-                        aria-hidden
-                    />
+                    {item.card.image ? (
+                        <img
+                            src={item.card.image}
+                            alt=""
+                            className="w-2 h-2 rounded-sm ring-1 ring-border shrink-0 object-cover"
+                        />
+                    ) : (
+                        <span
+                            className="w-2 h-2 rounded-sm ring-1 ring-border shrink-0"
+                            style={{ backgroundColor: item.card.color }}
+                            aria-hidden
+                        />
+                    )}
                     <span className="truncate">{item.card.name}</span>
                     <span className="font-mono shrink-0">•••• {item.card.last4}</span>
                 </div>

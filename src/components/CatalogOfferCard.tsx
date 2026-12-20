@@ -3,7 +3,7 @@ import { CheckCircle2, Plus, ChevronDown, ExternalLink } from 'lucide-react';
 import type { Offer, CreditCard as CreditCardType, TrackedOffer } from '../types';
 import { format } from 'date-fns';
 import { getCategoryColor } from '../lib/constants';
-import { CategoryIcon } from './CategoryIcon';
+import { EntityThumb } from './EntityThumb';
 import { useSubmit } from '../hooks/useSubmit';
 import type { WriteResult } from '../lib/store';
 import { cn, isSafeOfferUrl } from '../lib/utils';
@@ -46,9 +46,11 @@ export const CatalogOfferCard: React.FC<CatalogOfferCardProps> = ({ offer, cards
             {/* Header */}
             <div className="flex items-start justify-between gap-3 mb-3">
                 <div className="flex items-start gap-2.5 min-w-0 flex-1">
-                    <div className={cn("w-8 h-8 rounded-md flex items-center justify-center shrink-0", catColor.tile)}>
-                        <CategoryIcon category={offer.category} className="w-4 h-4" strokeWidth={2} />
-                    </div>
+                    <EntityThumb
+                        name={offer.merchantName}
+                        image={offer.logo}
+                        className="w-8 h-8 rounded-md text-xs shrink-0"
+                    />
                     <div className="min-w-0 flex-1">
                         <h3 className="text-sm font-semibold leading-tight truncate">{offer.merchantName}</h3>
                         <div className={cn("text-[11px] font-medium mt-0.5 truncate", catColor.text)}>

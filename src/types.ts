@@ -9,6 +9,8 @@ export interface CreditCard {
     cardHolder?: string;
     notes?: string;
     cardTypeId?: string;
+    /** The card type's picture, filled in for display by resolveCards. */
+    image?: string;
 }
 
 export interface Offer {
@@ -19,6 +21,8 @@ export interface Offer {
     expiryDate: string; // ISO Date string
     category: Category;
     url?: string;
+    /** The merchant's logo, as an image data URL. */
+    logo?: string;
 }
 
 export type OfferCategory = 'Travel' | 'Dining' | 'Shopping' | 'Entertainment' | 'Service' | 'Grocery Stores' | 'Gas/EV charging' | 'TV, Internet & Streaming Services' | 'Home Utilities' | 'Other';
@@ -50,6 +54,8 @@ export interface CardType {
     name: string;
     issuer: CardIssuer;
     color: string;
+    /** Card art, as an image data URL. */
+    image?: string;
 }
 
 export interface Reward {

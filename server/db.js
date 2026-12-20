@@ -106,8 +106,17 @@ function migrateToV1(db) {
     }
 }
 
+// Version 2 adds the optional pictures: a card type's card art and an offer's
+// merchant logo, both kept as image data URLs.
+function migrateToV2(db) {
+    db.exec(`
+        ALTER TABLE card_types ADD COLUMN image TEXT;
+        ALTER TABLE offers ADD COLUMN logo TEXT;
+    `);
+}
+
 // MIGRATIONS[n] upgrades a database from user_version n to n + 1.
-const MIGRATIONS = [migrateToV1];
+const MIGRATIONS = [migrateToV1, migrateToV2];
 
 function migrate(db) {
     const version = db.pragma('user_version', { simple: true });

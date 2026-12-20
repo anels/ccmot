@@ -41,6 +41,46 @@ describe('server rows', () => {
         expect(data.rewards[0].rewardUnit).toBe('%');
     });
 
+    it('leaves a null card type image out', async () => {
+        answer({
+            cards: [],
+            offers: [],
+            trackedOffers: [],
+            cardTypes: [{ id: 't1', name: 'Gold', issuer: 'Amex', color: '#000000', image: null }],
+            rewards: [],
+        });
+
+        const data = await api.getInitialData();
+
+        expect(data.cardTypes).toStrictEqual([{ id: 't1', name: 'Gold', issuer: 'Amex', color: '#000000' }]);
+    });
+
+    it('sends null to clear a card type image, since JSON drops undefined', async () => {
+        const requests: { url: string; body: string }[] = [];
+        vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+            requests.push({ url, body: String(init?.body) });
+            return new Response(JSON.stringify({ changes: 1 }));
+        }));
+
+        await api.updateCardType('t1', { image: undefined });
+
+        expect(requests[0].url).toContain('/card-types/t1');
+        expect(JSON.parse(requests[0].body)).toEqual({ image: null });
+    });
+
+    it('sends null to clear an offer logo, since JSON drops undefined', async () => {
+        const requests: { url: string; body: string }[] = [];
+        vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+            requests.push({ url, body: String(init?.body) });
+            return new Response(JSON.stringify({ data: { offer: offerRow, trackedOffers: [] } }));
+        }));
+
+        await api.saveOffer({ ...offer, logo: undefined }, { isNew: false, cardIds: [], seenRowIds: [] });
+
+        expect(requests[0].url).toContain('/offers/o1/with-cards');
+        expect(JSON.parse(requests[0].body).offer.logo).toBeNull();
+    });
+
     it('reads a saved offer the same way', async () => {
         answer({ data: { offer: offerRow, trackedOffers: [] } });
 

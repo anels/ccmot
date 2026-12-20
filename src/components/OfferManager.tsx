@@ -14,6 +14,8 @@ import { OFFER_SEARCH_FIELDS } from '../lib/search';
 import { getCategoryColor } from '../lib/constants';
 import { listCategories, similarBuiltin } from '../lib/categories';
 import { CategoryIcon } from './CategoryIcon';
+import { EntityThumb } from './EntityThumb';
+import { ImageField } from './ImageField';
 
 type DateInputWithPicker = HTMLInputElement & {
     showPicker?: () => void;
@@ -55,6 +57,7 @@ const OfferManager: React.FC = () => {
         expiryDate: '',
         category: 'Shopping', // Default
         url: '',
+        logo: '',
     });
 
     // Same-merchant offers already on record: a heads-up against a double entry,
@@ -78,6 +81,7 @@ const OfferManager: React.FC = () => {
             expiryDate: '',
             category: 'Shopping',
             url: '',
+            logo: '',
         });
         setSelectedCards(new Set());
         setEditingId(null);
@@ -93,6 +97,7 @@ const OfferManager: React.FC = () => {
             expiryDate: offer.expiryDate,
             category: offer.category || 'Shopping', // Fallback for existing
             url: offer.url || '',
+            logo: offer.logo || '',
         });
         setEditingId(offer.id);
         setIsFormOpen(true);
@@ -261,6 +266,13 @@ const OfferManager: React.FC = () => {
                                     </div>
                                 )}
                             </div>
+                            <ImageField
+                                label="Merchant Logo"
+                                value={formData.logo}
+                                onChange={(logo) => setFormData(prev => ({ ...prev, logo }))}
+                                hint="Optional. PNG, JPEG or WebP; resized to 512 px."
+                                previewClassName="w-12 h-12"
+                            />
                             <div>
                                 <label className="block text-[11px] font-medium uppercase tracking-wider text-muted-foreground mb-1.5">Expiry Date</label>
                                 <input
@@ -395,10 +407,18 @@ const OfferManager: React.FC = () => {
                                                         : cn("border-border bg-card", selectable && "hover:bg-accent")
                                                 )}
                                             >
-                                                <div
-                                                    className="w-1 h-8 rounded-sm mr-2.5 shrink-0"
-                                                    style={{ backgroundColor: card.color || '#666' }}
-                                                />
+                                                {card.image ? (
+                                                    <img
+                                                        src={card.image}
+                                                        alt=""
+                                                        className="w-1 h-8 rounded-sm mr-2.5 shrink-0 object-cover"
+                                                    />
+                                                ) : (
+                                                    <div
+                                                        className="w-1 h-8 rounded-sm mr-2.5 shrink-0"
+                                                        style={{ backgroundColor: card.color || '#666' }}
+                                                    />
+                                                )}
                                                 <CreditCard className="w-3.5 h-3.5 text-muted-foreground mr-2 shrink-0" />
                                                 <div className="flex-1 min-w-0">
                                                     <div className="text-xs font-medium truncate">{card.name}</div>
@@ -445,9 +465,11 @@ const OfferManager: React.FC = () => {
                             <div className="p-4">
                             <div className="flex justify-between items-start mb-2 gap-3">
                                 <div className="flex items-start gap-2.5 min-w-0">
-                                    <div className={cn("p-1.5 rounded-md shrink-0", cc.tile)}>
-                                        <CategoryIcon category={offer.category} className="w-3.5 h-3.5" strokeWidth={2} />
-                                    </div>
+                                    <EntityThumb
+                                        name={offer.merchantName}
+                                        image={offer.logo}
+                                        className="w-8 h-8 rounded-md text-xs shrink-0"
+                                    />
                                     <div className="min-w-0">
                                         <h3 className={cn("text-sm font-semibold leading-tight tracking-tight truncate", isPast && "line-through decoration-destructive/50")}>
                                             {offer.merchantName}

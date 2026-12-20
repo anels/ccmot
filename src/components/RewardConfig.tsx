@@ -48,7 +48,7 @@ export const RewardConfig: React.FC = () => {
         setIsModalOpen(true);
     };
 
-    const handleSave = (data: { name: string; issuer: CardIssuer; color: string }) =>
+    const handleSave = (data: { name: string; issuer: CardIssuer; color: string; image?: string }) =>
         editingType ? updateCardType(editingType.id, data) : addCardType(data);
 
     return (
