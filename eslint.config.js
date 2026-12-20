@@ -21,8 +21,8 @@ export default defineConfig([
     },
   },
   {
-    // Library modules are not component modules: fast refresh does not apply.
-    files: ['src/lib/**/*.{ts,tsx}'],
+    // constants.tsx exports records of icons, not components: fast refresh does not apply.
+    files: ['src/lib/constants.tsx'],
     rules: { 'react-refresh/only-export-components': 'off' },
   },
 ])
