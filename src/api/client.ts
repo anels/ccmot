@@ -56,7 +56,6 @@ export type SaveOfferCards = {
 
 export const api = {
     // Initial Data
-    getInitialData: () => fetchJson<AppData>('/initial-data').then(decodeAppData),
     // The rows as the database stores them, for exports that round-trip.
     getRawInitialData: () => fetchJson<AppData>('/initial-data'),
 

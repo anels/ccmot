@@ -5,7 +5,7 @@ import { useStore } from './store';
 
 vi.mock('../api/client', () => ({
     api: Object.fromEntries([
-        'getInitialData', 'importData', 'addCard', 'updateCard', 'deleteCard', 'saveOffer', 'deleteOffer',
+        'importData', 'addCard', 'updateCard', 'deleteCard', 'saveOffer', 'deleteOffer',
         'addTrackedOffer', 'updateTrackedOfferStatus', 'deleteTrackedOffer',
         'addCardType', 'updateCardType', 'deleteCardType', 'addReward', 'updateReward', 'deleteReward',
         'addMerchantLogo', 'updateMerchantLogo', 'deleteMerchantLogo',
@@ -56,7 +56,7 @@ describe('a write the server rejects', () => {
 
     it.each(writes)('%s leaves the data alone with the backend down', async (_name, request, write) => {
         vi.mocked(api[request]).mockImplementation(down);
-        vi.mocked(api.getInitialData).mockImplementation(down);
+        vi.mocked(api.getRawInitialData).mockImplementation(down);
 
         const result = await write();
 
@@ -80,7 +80,7 @@ describe('a write the server rejects', () => {
         vi.mocked(api.addTrackedOffer).mockImplementation(row => row.cardId === 'bad'
             ? Promise.reject(new Error('rejected'))
             : new Promise<unknown>(resolve => { release = () => resolve({}); }));
-        vi.mocked(api.getInitialData).mockResolvedValue(server);
+        vi.mocked(api.getRawInitialData).mockResolvedValue(server);
 
         const slow = store().trackOffer('o1', 'good');
         await store().trackOffer('o1', 'bad');

@@ -433,4 +433,4 @@ function createApp(db, { allowedOrigins, logRequests = true } = {}) {
     return app;
 }
 
-module.exports = { createApp };
+module.exports = { createApp, isOfferUrl };

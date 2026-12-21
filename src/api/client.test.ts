@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { api } from './client';
+import { api, decodeAppData } from './client';
 
 const answer = (body: unknown, status = 200) =>
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(body), { status })));
@@ -19,7 +19,7 @@ describe('server rows', () => {
             rewards: [{ id: 'r1', rewardValue: 0, rewardUnit: 'x', description: null }],
         });
 
-        const data = await api.getInitialData();
+        const data = decodeAppData(await api.getRawInitialData());
 
         expect(data.cards).toStrictEqual([{ id: 'c1', cardHolder: '', notes: '' }]);
         expect(data.offers).toStrictEqual([offer]);
@@ -35,7 +35,7 @@ describe('server rows', () => {
             rewards: [{ id: 'r1', rewardValue: 2, rewardUnit: '', description: '' }],
         });
 
-        const data = await api.getInitialData();
+        const data = decodeAppData(await api.getRawInitialData());
 
         expect(data.offers[0].category).toBe('Shopping');
         expect(data.rewards[0].rewardUnit).toBe('%');
@@ -50,7 +50,7 @@ describe('server rows', () => {
             rewards: [],
         });
 
-        const data = await api.getInitialData();
+        const data = decodeAppData(await api.getRawInitialData());
 
         expect(data.cardTypes).toStrictEqual([{ id: 't1', name: 'Gold', issuer: 'Amex', color: '#000000' }]);
     });
@@ -92,6 +92,6 @@ describe('server rows', () => {
     it('rejects with the reason the server gave', async () => {
         answer({ error: 'offers[o1]: merchantName is required' }, 400);
 
-        await expect(api.getInitialData()).rejects.toThrow('offers[o1]: merchantName is required');
+        await expect(api.getRawInitialData()).rejects.toThrow('offers[o1]: merchantName is required');
     });
 });
