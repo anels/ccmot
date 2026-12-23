@@ -12,7 +12,9 @@ export function cn(...inputs: ClassValue[]) {
  */
 export function getReadableTextColor(hexColor: string | undefined): '#FFFFFF' | '#0A0A0A' {
     if (!hexColor) return '#FFFFFF';
-    const hex = hexColor.replace('#', '').trim();
+    let hex = hexColor.replace('#', '').trim();
+    // #fff is valid CSS: expand it to #ffffff before reading the channels.
+    if (hex.length === 3) hex = hex.split('').map(c => c + c).join('');
     if (hex.length !== 6) return '#FFFFFF';
     const r = parseInt(hex.slice(0, 2), 16);
     const g = parseInt(hex.slice(2, 4), 16);
@@ -44,6 +46,15 @@ export function isSafeOfferUrl(url: string | undefined): url is string {
     if (!url) return false;
     const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(linkTarget(url));
     return !scheme || ['http', 'https'].includes(scheme[1].toLowerCase());
+}
+
+/**
+ * The href for a stored offer link. A scheme-less one is an external address,
+ * so it gets https: as an href it would otherwise resolve against the app.
+ */
+export function offerHref(url: string): string {
+    const target = linkTarget(url);
+    return /^[a-z][a-z0-9+.-]*:/i.test(target) ? target : `https://${target}`;
 }
 
 export function parseOfferDate(dateStr: string): Date {

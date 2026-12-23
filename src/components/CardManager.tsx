@@ -254,7 +254,8 @@ const CardManager: React.FC = () => {
                                             <input
                                                 type="text"
                                                 inputMode="numeric"
-                                                required
+                                                // Older cards were stored without one; editing them must not demand it.
+                                                required={!editingId}
                                                 pattern="[0-9]{4}"
                                                 title="4 digits"
                                                 maxLength={4}

@@ -9,6 +9,17 @@ const offer = { id: 'o1', merchantName: 'Best Buy', description: 'd', terms: '',
 
 afterEach(() => vi.unstubAllGlobals());
 
+describe('ids in request paths', () => {
+    it('encodes an id so a slash is not a path segment', async () => {
+        const fetchMock = vi.fn(async (url: string) => new Response(JSON.stringify({ url }), { status: 200 }));
+        vi.stubGlobal('fetch', fetchMock);
+
+        await api.updateCard('a/b', { name: 'n' });
+
+        expect(fetchMock.mock.calls[0][0]).toContain('/cards/a%2Fb');
+    });
+});
+
 describe('server rows', () => {
     it('reads null columns as the app types them', async () => {
         answer({

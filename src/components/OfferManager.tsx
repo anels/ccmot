@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from '../lib/store';
 import { useCards } from '../hooks/useCards';
 import { useSearch } from '../hooks/useSearch';
@@ -7,7 +7,7 @@ import { Modal } from './Modal';
 import { PageHeader } from './PageHeader';
 import type { Offer } from '../types';
 import { Trash2, Calendar, Info, CreditCard, Edit2, ExternalLink, ChevronDown } from 'lucide-react';
-import { cn, isSafeOfferUrl } from '../lib/utils';
+import { cn, isSafeOfferUrl, offerHref } from '../lib/utils';
 import { formatExpiry, getOfferExpiry, historyLostBy } from '../lib/lifecycle';
 import { useSubmit } from '../hooks/useSubmit';
 import { OFFER_SEARCH_FIELDS } from '../lib/search';
@@ -44,6 +44,13 @@ const OfferManager: React.FC = () => {
     // Status and category filters sit on top of the search; expired offers sink to the end
     const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'expired'>('all');
     const [categoryFilter, setCategoryFilter] = useState<string | null>(null);
+    // Re-renders once a minute, so an Expired label appears when the day
+    // changes while the page stays open (Dashboard does the same).
+    const [minute, setMinute] = useState(0);
+    useEffect(() => {
+        const timer = setInterval(() => setMinute(n => n + 1), 60_000);
+        return () => clearInterval(timer);
+    }, []);
 
     const visibleOffers = useMemo(() => {
         let list = filteredOffers;
@@ -51,7 +58,8 @@ const OfferManager: React.FC = () => {
         if (categoryFilter) list = list.filter(o => (o.category || 'Other') === categoryFilter);
         const byDate = [...list].sort((a, b) => (a.expiryDate || '').localeCompare(b.expiryDate || ''));
         return [...byDate.filter(o => !getOfferExpiry(o).isPast), ...byDate.filter(o => getOfferExpiry(o).isPast)];
-    }, [filteredOffers, statusFilter, categoryFilter]);
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- `minute` only forces the date-dependent recompute
+    }, [filteredOffers, statusFilter, categoryFilter, minute]);
     const filterCategories = useMemo(() => listCategories(offers, rewards), [offers, rewards]);
 
     const [formData, setFormData] = useState<Omit<Offer, 'id'>>({
@@ -74,12 +82,22 @@ const OfferManager: React.FC = () => {
     // Changes whenever the form is reset or loaded, so a late save leaves a newer form alone
     const formSession = useRef(0);
     // The merchant logo is shared by every offer of the merchant, so it is only
-    // written when the person actually picked or cleared one in this form.
+    // written when the person actually picked or cleared one in this form. What
+    // was shown at open is captured too: removing a shared logo must delete
+    // that merchant's, even after a rename, and never one that was not shown.
     const [logoDirty, setLogoDirty] = useState(false);
+    const [sharedLogoAtOpen, setSharedLogoAtOpen] = useState<{ key: string; image: string } | null>(null);
+    const [removeSharedLogo, setRemoveSharedLogo] = useState(false);
+    // The tracked rows this form was opened with: a row tracked since then was
+    // never seen here and must survive the save.
+    const [seenRowIdsAtOpen, setSeenRowIdsAtOpen] = useState<string[]>([]);
 
     const resetForm = () => {
         formSession.current += 1;
         setLogoDirty(false);
+        setSharedLogoAtOpen(null);
+        setRemoveSharedLogo(false);
+        setSeenRowIdsAtOpen([]);
         setFormData({
             merchantName: '',
             description: '',
@@ -102,7 +120,8 @@ const OfferManager: React.FC = () => {
             merchantName: offer.merchantName,
             description: offer.description,
             terms: offer.terms,
-            expiryDate: offer.expiryDate,
+            // A date input cannot hold a time: keep only the day it stored.
+            expiryDate: offer.expiryDate?.match(/^\d{4}-\d{2}-\d{2}/)?.[0] ?? '',
             category: offer.category || 'Shopping', // Fallback for existing
             url: offer.url || '',
             // Only what this offer owns: a shared or built-in logo must not be
@@ -110,13 +129,16 @@ const OfferManager: React.FC = () => {
             logo: offer.logo || '',
         });
         setLogoDirty(false);
+        setRemoveSharedLogo(false);
+        const key = merchantKey(offer.merchantName);
+        const shared = merchantLogos.find(logo => logo.merchantKey === key);
+        setSharedLogoAtOpen(shared ? { key, image: shared.image } : null);
         setEditingId(offer.id);
         setIsFormOpen(true);
         // Pre-select cards that are already tracking this offer
-        const existingCardIds = trackedOffers
-            .filter(t => t.offerId === offer.id)
-            .map(t => t.cardId);
-        setSelectedCards(new Set(existingCardIds));
+        const existingRows = trackedOffers.filter(t => t.offerId === offer.id);
+        setSelectedCards(new Set(existingRows.map(t => t.cardId)));
+        setSeenRowIdsAtOpen(existingRows.map(t => t.id));
     };
 
     // Past its date, an offer keeps the cards it is already on but takes no new ones.
@@ -131,12 +153,14 @@ const OfferManager: React.FC = () => {
 
     const save = () => submit(async () => {
         const session = formSession.current;
-        const result = await saveOffer(formData, cardIdsToSave, editingId ?? undefined);
+        const result = await saveOffer(formData, cardIdsToSave, editingId ?? undefined, editingId ? seenRowIdsAtOpen : undefined);
         // On failure the store has reported it; keep the form so the input is not lost
         if (result.ok && session === formSession.current) {
             if (logoDirty) {
-                // The logo belongs to the merchant, so every offer of it picks it up.
-                await setMerchantLogo(merchantKey(formData.merchantName), formData.logo || undefined);
+                // A picked logo belongs to the merchant, so every offer of it
+                // picks it up. A removal deletes only the shared one that was shown.
+                if (formData.logo) await setMerchantLogo(merchantKey(formData.merchantName), formData.logo);
+                else if (removeSharedLogo && sharedLogoAtOpen) await setMerchantLogo(sharedLogoAtOpen.key, undefined);
             }
             if (session === formSession.current) resetForm();
         }
@@ -285,9 +309,12 @@ const OfferManager: React.FC = () => {
                             </div>
                             <ImageField
                                 label="Merchant Logo"
-                                value={formData.logo}
+                                value={formData.logo || (removeSharedLogo ? undefined : sharedLogoAtOpen?.image)}
                                 onChange={(logo) => {
                                     setLogoDirty(true);
+                                    // Removing what is shown: only a displayed shared logo is marked for deletion.
+                                    if (!logo && !formData.logo && sharedLogoAtOpen) setRemoveSharedLogo(true);
+                                    if (logo) setRemoveSharedLogo(false);
                                     setFormData(prev => ({ ...prev, logo }));
                                 }}
                                 hint="Optional and shared by every offer from this merchant. PNG, JPEG or WebP; resized to 512 px."
@@ -519,7 +546,7 @@ const OfferManager: React.FC = () => {
 
                             {isSafeOfferUrl(offer.url) && !isPast && (
                                 <a
-                                    href={offer.url}
+                                    href={offerHref(offer.url)}
                                     target="_blank"
                                     rel="noopener noreferrer"
                                     className="inline-flex items-center gap-1 -mt-1 mb-2 text-[11px] text-muted-foreground hover:text-foreground transition-colors"

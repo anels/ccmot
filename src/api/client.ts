@@ -47,6 +47,9 @@ const jsonRequest = (method: 'POST' | 'PUT', body: unknown): RequestInit => ({
 
 const deleteRequest: RequestInit = { method: 'DELETE' };
 
+// Ids are opaque strings: a slash in one must not become a path segment.
+const idPath = (base: string, id: string) => `${base}/${encodeURIComponent(id)}`;
+
 export type SaveOfferCards = {
     isNew: boolean;
     cardIds: string[];
@@ -65,42 +68,42 @@ export const api = {
     // Cards
     addCard: (card: CreditCard) => fetchJson('/cards', jsonRequest('POST', card)),
     // JSON drops undefined, so send null to clear the card type.
-    updateCard: (id: string, updates: Partial<CreditCard>) => fetchJson(`/cards/${id}`, jsonRequest('PUT',
+    updateCard: (id: string, updates: Partial<CreditCard>) => fetchJson(idPath('/cards', id), jsonRequest('PUT',
         'cardTypeId' in updates ? { ...updates, cardTypeId: updates.cardTypeId ?? null } : updates
     )),
-    deleteCard: (id: string) => fetchJson(`/cards/${id}`, deleteRequest),
+    deleteCard: (id: string) => fetchJson(idPath('/cards', id), deleteRequest),
 
     // The offer and the cards that track it, saved together.
     saveOffer: (offer: Offer, cards: SaveOfferCards) => fetchJson<{ data: { offer: Offer; trackedOffers: TrackedOffer[] } }>(
-        `/offers/${offer.id}/with-cards`, jsonRequest('PUT', {
+        `${idPath('/offers', offer.id)}/with-cards`, jsonRequest('PUT', {
             // JSON drops undefined, so send null to clear the logo.
             offer: 'logo' in offer ? { ...offer, logo: offer.logo ?? null } : offer,
             ...cards,
         })
     ).then(({ data }) => ({ data: { ...data, offer: decodeOffer(data.offer) } })),
-    deleteOffer: (id: string) => fetchJson(`/offers/${id}`, deleteRequest),
+    deleteOffer: (id: string) => fetchJson(idPath('/offers', id), deleteRequest),
 
     addTrackedOffer: (trackedOffer: { id: string, offerId: string, cardId: string, status: string, dateAdded: string }) =>
         fetchJson('/tracked-offers', jsonRequest('POST', trackedOffer)),
     updateTrackedOfferStatus: (id: string, status: OfferStatus) =>
-        fetchJson(`/tracked-offers/${id}`, jsonRequest('PUT', { status })),
-    deleteTrackedOffer: (id: string) => fetchJson(`/tracked-offers/${id}`, deleteRequest),
+        fetchJson(idPath('/tracked-offers', id), jsonRequest('PUT', { status })),
+    deleteTrackedOffer: (id: string) => fetchJson(idPath('/tracked-offers', id), deleteRequest),
 
     addCardType: (cardType: CardType) => fetchJson('/card-types', jsonRequest('POST', cardType)),
     updateCardType: (id: string, updates: Partial<CardType>) =>
-        fetchJson(`/card-types/${id}`, jsonRequest('PUT',
+        fetchJson(idPath('/card-types', id), jsonRequest('PUT',
             // JSON drops undefined, so send null to clear the image.
             'image' in updates ? { ...updates, image: updates.image ?? null } : updates
         )),
-    deleteCardType: (id: string) => fetchJson(`/card-types/${id}`, deleteRequest),
+    deleteCardType: (id: string) => fetchJson(idPath('/card-types', id), deleteRequest),
 
     addMerchantLogo: (logo: MerchantLogo) => fetchJson('/merchant-logos', jsonRequest('POST', logo)),
     updateMerchantLogo: (id: string, updates: Partial<MerchantLogo>) =>
-        fetchJson(`/merchant-logos/${id}`, jsonRequest('PUT', updates)),
-    deleteMerchantLogo: (id: string) => fetchJson(`/merchant-logos/${id}`, deleteRequest),
+        fetchJson(idPath('/merchant-logos', id), jsonRequest('PUT', updates)),
+    deleteMerchantLogo: (id: string) => fetchJson(idPath('/merchant-logos', id), deleteRequest),
 
     addReward: (reward: Reward) => fetchJson('/rewards', jsonRequest('POST', reward)),
     updateReward: (id: string, updates: Partial<Reward>) =>
-        fetchJson(`/rewards/${id}`, jsonRequest('PUT', updates)),
-    deleteReward: (id: string) => fetchJson(`/rewards/${id}`, deleteRequest),
+        fetchJson(idPath('/rewards', id), jsonRequest('PUT', updates)),
+    deleteReward: (id: string) => fetchJson(idPath('/rewards', id), deleteRequest),
 };

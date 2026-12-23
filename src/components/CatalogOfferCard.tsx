@@ -7,7 +7,7 @@ import { EntityThumb } from './EntityThumb';
 import { useMerchantLogo } from '../hooks/useMerchantLogo';
 import { useSubmit } from '../hooks/useSubmit';
 import type { WriteResult } from '../lib/store';
-import { cn, isSafeOfferUrl } from '../lib/utils';
+import { cn, isSafeOfferUrl, offerHref } from '../lib/utils';
 import { formatExpiry, getOfferExpiry } from '../lib/lifecycle';
 
 interface CatalogOfferCardProps {
@@ -76,7 +76,7 @@ export const CatalogOfferCard: React.FC<CatalogOfferCardProps> = ({ offer, cards
 
             {isSafeOfferUrl(offer.url) && (
                 <a
-                    href={offer.url}
+                    href={offerHref(offer.url)}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-1 -mt-2.5 mb-3 text-xs text-muted-foreground hover:text-foreground transition-colors"

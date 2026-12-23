@@ -10,6 +10,9 @@ import { fileURLToPath } from 'node:url';
 
 const RESOURCES = ['card-types', 'cards', 'offers', 'tracked-offers', 'merchant-logos', 'rewards'];
 
+// Only own keys count: 'constructor' or '__proto__' must not resolve as resources.
+const resourceAlias = (name) => (Object.hasOwn(ALIASES, name) ? ALIASES[name] : undefined);
+
 const ALIASES = {
     cards: 'cards',
     offers: 'offers',
@@ -72,7 +75,9 @@ function fail(message, code) {
 
 function parseArgs(argv) {
     const positional = [];
-    const flags = {};
+    // No prototype: a flag named __proto__ must become an ordinary key so the
+    // unknown-flag check can see it.
+    const flags = Object.create(null);
     for (let i = 0; i < argv.length; i += 1) {
         const arg = argv[i];
         if (arg.startsWith('--')) {
@@ -100,6 +105,7 @@ function parseArgs(argv) {
 
 async function api(base, method, path, body) {
     let res;
+    let text;
     try {
         res = await fetch(`${base}${path}`, {
             method,
@@ -107,19 +113,24 @@ async function api(base, method, path, body) {
             body: body === undefined ? undefined : JSON.stringify(body),
             signal: AbortSignal.timeout(15000),
         });
+        // The body is read inside the same mapping: its timeout is the same
+        // transport failure, not an API rejection.
+        text = await res.text();
     } catch (err) {
         const detail = err && err.name === 'TimeoutError'
             ? 'it did not respond within 15s'
             : 'it refused the connection';
         throw new UnreachableError(`Cannot reach the CCMOT API at ${base}: ${detail}. Start the server first: npm run server`);
     }
-    const text = await res.text();
     let parsed = null;
     try { parsed = text ? JSON.parse(text) : null; } catch { /* a non-JSON error page */ }
     if (!res.ok) {
         const error = new Error((parsed && parsed.error) || `the API returned HTTP ${res.status}`);
         error.status = res.status;
         throw error;
+    }
+    if (parsed === null) {
+        throw new UnreachableError(`Cannot reach the CCMOT API at ${base}: it answered with a body that is not JSON. Start the server first: npm run server`);
     }
     return parsed;
 }
@@ -132,6 +143,14 @@ function collectFields(resource, flags) {
         body[field] = field === 'rewardValue' ? Number(value) : value;
     }
     return body;
+}
+
+// Number('') is 0, so an empty flag value would silently mean "today".
+function numberOfDays(value, flag) {
+    if (String(value).trim() === '') fail(`${flag} needs a number of days`, 3);
+    const days = Number(value);
+    if (!Number.isFinite(days) || days < 0) fail(`${flag} needs a number of days`, 3);
+    return days;
 }
 
 function statusFilter(flags) {
@@ -152,19 +171,24 @@ function daysLeft(expiryDate, today = new Date()) {
     return Math.round((expiry - start) / 86400000);
 }
 
+// Mirrors the app: an empty unit reads as percent.
 function formatReward(value, unit) {
-    if (unit === '%' || unit === 'x') return `${value}${unit}`;
-    return `${value} ${unit === 'points' ? 'pts' : unit}`;
+    const normalized = unit || '%';
+    if (normalized === '%' || normalized === 'x') return `${value}${normalized}`;
+    return `${value} ${normalized === 'points' ? 'pts' : normalized}`;
 }
 
 async function resolveOne(base, resource, target) {
     const rows = (await api(base, 'GET', `/${resource}`)).data;
+    // An id is an id whatever its shape: the server accepts non-UUID ids on
+    // import and the CLI's own --id can create them. UUIDs match in any case.
+    const byId = rows.find((row) => row.id === target)
+        ?? (UUID_RE.test(target)
+            ? rows.find((row) => row.id.toLowerCase() === target.toLowerCase())
+            : undefined);
+    if (byId) return byId;
     if (UUID_RE.test(target)) {
-        const row = rows.find((row) => row.id === target);
-        if (!row) {
-            throw new NotFoundError(`${resource} ${target} not found`);
-        }
-        return row;
+        throw new NotFoundError(`${resource} ${target} not found`);
     }
 
     let candidates = [];
@@ -217,8 +241,7 @@ async function cmdList(base, resource, flags) {
     }
     if (flags['expiring-within'] !== undefined) {
         if (resource !== 'offers') fail('--expiring-within only applies to offers', 3);
-        const within = Number(flags['expiring-within']);
-        if (!Number.isFinite(within) || within < 0) fail('--expiring-within needs a number of days', 3);
+        const within = numberOfDays(flags['expiring-within'], '--expiring-within');
         rows = rows.filter((row) => {
             const days = daysLeft(row.expiryDate);
             return days !== null && days >= 0 && days <= within;
@@ -228,8 +251,7 @@ async function cmdList(base, resource, flags) {
 }
 
 async function cmdSummary(base, flags) {
-    const within = flags.within !== undefined ? Number(flags.within) : 7;
-    if (!Number.isFinite(within) || within < 0) fail('--within needs a number of days', 3);
+    const within = flags.within !== undefined ? numberOfDays(flags.within, '--within') : 7;
 
     const data = await api(base, 'GET', '/initial-data');
     const cards = new Map(data.cards.map((row) => [row.id, row]));
@@ -247,7 +269,9 @@ async function cmdSummary(base, flags) {
             if (days !== null && days < 0) status = 'Expired';
         }
         trackedByStatus[status] = (trackedByStatus[status] ?? 0) + 1;
-        if (row.status === 'Used' || row.status === 'Awarded') continue;
+        // Only an offer still open can be expiring soon: a stored Expired row
+        // stays Expired whatever its date, as getTrackedOfferState has it.
+        if (status !== 'Added') continue;
         const days = offer ? daysLeft(offer.expiryDate) : null;
         if (offer && days !== null && days >= 0 && days <= within) {
             const card = cards.get(row.cardId);
@@ -263,7 +287,7 @@ async function cmdSummary(base, flags) {
     const types = new Map(data.cardTypes.map((row) => [row.id, row]));
     const best = new Map();
     for (const row of data.rewards) {
-        const key = `${row.category}|${row.rewardUnit}`;
+        const key = `${row.category}|${row.rewardUnit || '%'}`;
         const current = best.get(key);
         if (!current || row.rewardValue > current.rewardValue) best.set(key, row);
     }
@@ -307,8 +331,8 @@ async function cmdUpdate(base, resource, target, flags) {
         fail('rewardValue must be a number', 3);
     }
     const row = await resolveOne(base, resource, target);
-    if (flags['dry-run']) return { dryRun: true, method: 'PUT', url: `${base}/${resource}/${row.id}`, body };
-    await api(base, 'PUT', `/${resource}/${row.id}`, body);
+    if (flags['dry-run']) return { dryRun: true, method: 'PUT', url: `${base}/${resource}/${encodeURIComponent(row.id)}`, body };
+    await api(base, 'PUT', `/${resource}/${encodeURIComponent(row.id)}`, body);
     return { id: row.id, updated: Object.keys(body) };
 }
 
@@ -328,16 +352,16 @@ async function cmdTrack(base, flags) {
 async function cmdSetStatus(base, target, status, flags) {
     if (!STATUSES.includes(status)) fail(`status must be one of ${STATUSES.join(', ')}`, 3);
     const row = await resolveOne(base, 'tracked-offers', target);
-    if (flags['dry-run']) return { dryRun: true, method: 'PUT', url: `${base}/tracked-offers/${row.id}`, body: { status } };
-    await api(base, 'PUT', `/tracked-offers/${row.id}`, { status });
+    if (flags['dry-run']) return { dryRun: true, method: 'PUT', url: `${base}/tracked-offers/${encodeURIComponent(row.id)}`, body: { status } };
+    await api(base, 'PUT', `/tracked-offers/${encodeURIComponent(row.id)}`, { status });
     return { id: row.id, status };
 }
 
 async function cmdRemove(base, resource, target, flags) {
     if (!flags.yes) fail('remove needs --yes; nothing was deleted', 3);
     const row = await resolveOne(base, resource, target);
-    if (flags['dry-run']) return { dryRun: true, method: 'DELETE', url: `${base}/${resource}/${row.id}` };
-    await api(base, 'DELETE', `/${resource}/${row.id}`);
+    if (flags['dry-run']) return { dryRun: true, method: 'DELETE', url: `${base}/${resource}/${encodeURIComponent(row.id)}` };
+    await api(base, 'DELETE', `/${resource}/${encodeURIComponent(row.id)}`);
     return { id: row.id, deleted: true };
 }
 
@@ -413,7 +437,7 @@ async function main(argv) {
         : process.env.CCMOT_API_URL || 'http://localhost:3001/api').replace(/\/$/, '');
 
     if (command === 'list') {
-        const resource = ALIASES[rest[0]];
+        const resource = resourceAlias(rest[0]);
         if (!resource) fail(`unknown resource "${rest[0]}"; one of: ${RESOURCES.join(', ')}`, 3);
         print(await cmdList(base, resource, flags));
         return;
@@ -427,13 +451,13 @@ async function main(argv) {
         return;
     }
     if (command === 'add') {
-        const resource = ALIASES[rest[0]];
+        const resource = resourceAlias(rest[0]);
         if (!resource) fail(`unknown resource "${rest[0]}"; one of: ${RESOURCES.join(', ')}`, 3);
         print(await cmdAdd(base, resource, flags));
         return;
     }
     if (command === 'update') {
-        const resource = ALIASES[rest[0]];
+        const resource = resourceAlias(rest[0]);
         if (!resource || !rest[1]) fail('usage: ccmot update <resource> <id, name or last4> --field value...', 3);
         print(await cmdUpdate(base, resource, rest[1], flags));
         return;
@@ -450,7 +474,7 @@ async function main(argv) {
         return;
     }
     if (command === 'remove') {
-        const resource = ALIASES[rest[0]];
+        const resource = resourceAlias(rest[0]);
         if (!resource || !rest[1]) fail('usage: ccmot remove <resource> <id, name or last4> --yes', 3);
         print(await cmdRemove(base, resource, rest[1], flags));
         return;
