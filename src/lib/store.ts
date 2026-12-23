@@ -19,8 +19,10 @@ interface AppState extends AppData {
     initialize: () => Promise<void>;
     clearError: () => void;
 
-    // Reloads everything from the server; keeps what it has if that fails
-    refetchData: () => Promise<void>;
+    // Reloads everything from the server; keeps what it has if that fails.
+    // Resolves true only when the answer was applied, not when a newer write
+    // superseded it.
+    refetchData: () => Promise<boolean>;
 
     // Writes change local state only once the server has accepted them. A failure
     // is reported in `error` until the next write starts, except by importData,
@@ -30,7 +32,7 @@ interface AppState extends AppData {
     deleteCard: (id: string) => Promise<WriteResult>;
 
     /** Creates the offer, or updates it when `id` is given, tracked on exactly `cardIds`. */
-    saveOffer: (offer: Omit<Offer, 'id'>, cardIds: string[], id?: string) => Promise<WriteResult>;
+    saveOffer: (offer: Omit<Offer, 'id'>, cardIds: string[], id?: string, seenRowIds?: string[]) => Promise<WriteResult>;
     deleteOffer: (id: string) => Promise<WriteResult>;
 
     trackOffer: (offerId: string, cardId: string) => Promise<WriteResult>;
@@ -60,6 +62,10 @@ const errorDetail = (error: unknown) => error instanceof Error && error.message 
 // makes it stale, so it is dropped then and the next load fills it again.
 let lastRawData: AppData | null = null;
 
+// Bumped by every applied write and every reload. A reload that resolves with
+// an older number is stale and must not overwrite newer state.
+let loadGeneration = 0;
+
 export const useStore = create<AppState>((set, get) => {
     // The one path every single change takes: send it, apply it once the server
     // has accepted it, and otherwise report why and reload in case the data was stale.
@@ -73,8 +79,10 @@ export const useStore = create<AppState>((set, get) => {
         try {
             const response = await send();
             set(state => apply(state, response));
-            // An export may not miss this write, so the older raw snapshot goes.
+            // An export may not miss this write, so the older raw snapshot goes,
+            // and a reload still in flight from an earlier failure is now stale.
             lastRawData = null;
+            loadGeneration += 1;
             return { ok: true };
         } catch (error) {
             console.error(`${failure}:`, error);
@@ -97,8 +105,14 @@ export const useStore = create<AppState>((set, get) => {
 
         initialize: async () => {
             set({ isLoading: true, error: null });
+            const generation = ++loadGeneration;
             try {
                 const raw = await api.getRawInitialData();
+                if (generation !== loadGeneration) {
+                    // A write or reload already applied newer data.
+                    set({ isLoading: false });
+                    return;
+                }
                 lastRawData = raw;
                 const data = decodeAppData(raw);
 
@@ -115,12 +129,18 @@ export const useStore = create<AppState>((set, get) => {
         clearError: () => set({ error: null }),
 
         refetchData: async () => {
+            const generation = ++loadGeneration;
             try {
                 const raw = await api.getRawInitialData();
+                // A newer write won: this answer is stale and was not applied,
+                // so a caller that needs the reload (import) must not hear ok.
+                if (generation !== loadGeneration) return false;
                 lastRawData = raw;
                 set(decodeAppData(raw));
+                return true;
             } catch (error) {
                 console.error('Failed to refetch data:', error);
+                return false;
             }
         },
 
@@ -142,9 +162,11 @@ export const useStore = create<AppState>((set, get) => {
                 trackedOffers: state.trackedOffers.filter(t => t.cardId !== id),
             })),
 
-        saveOffer: async (offer, cardIds, id) => {
+        saveOffer: async (offer, cardIds, id, seenAtOpen) => {
             const offerId = id ?? uuidv4();
-            const seenRowIds = get().trackedOffers.filter(t => t.offerId === offerId).map(t => t.id);
+            // The caller's snapshot wins: a row tracked after the form opened
+            // was never seen and must not be deleted.
+            const seenRowIds = seenAtOpen ?? get().trackedOffers.filter(t => t.offerId === offerId).map(t => t.id);
             return write(id ? 'Failed to update offer' : 'Failed to add offer',
                 () => api.saveOffer({ ...offer, id: offerId }, { isNew: !id, cardIds, seenRowIds }),
                 (state, { data }) => ({
@@ -196,16 +218,22 @@ export const useStore = create<AppState>((set, get) => {
 
         // The server replaces everything at once, so the new data is loaded rather than applied.
         importData: async (data) => {
-            let result: WriteResult = { ok: true };
             set({ error: null });
             try {
                 await api.importData(upgradeBackup(data));
             } catch (error) {
                 console.error('Failed to import data to backend:', error);
-                result = { ok: false, error: errorDetail(error) };
+                // A lost response can follow a committed import, so reload in
+                // case the server holds the new data.
+                await get().refetchData();
+                return { ok: false, error: errorDetail(error) };
             }
-            await get().refetchData();
-            return result;
+            // The import replaced everything, so the reload is part of it: a
+            // success reported while the app still shows the old data is a lie.
+            if (!await get().refetchData()) {
+                return { ok: false, error: 'The import was saved but the data could not be reloaded. Reload the page.' };
+            }
+            return { ok: true };
         },
 
         exportData: () => {

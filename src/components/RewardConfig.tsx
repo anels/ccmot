@@ -272,7 +272,9 @@ const CardTypeRow: React.FC<{
                         {rewards.length === 0 && <p className="text-xs text-muted-foreground italic">No rewards configured.</p>}
                         {rewards.map(reward => (
                             <RewardRow
-                                key={reward.id}
+                                // The stored values are part of the key, so a changed row
+                                // remounts and its draft starts from what is stored.
+                                key={`${reward.id}:${reward.rewardValue}:${reward.rewardUnit}:${reward.description}`}
                                 reward={reward}
                                 onEdit={onEditReward}
                                 onDelete={() => submitDelete(async () => { await onDeleteReward(reward.id); })}
@@ -301,14 +303,25 @@ const RewardRow: React.FC<RewardRowProps> = ({ reward, onEdit, onDelete, isDelet
     const [unit, setUnit] = useState<Reward['rewardUnit']>(reward.rewardUnit);
     const [description, setDescription] = useState(reward.description);
 
+    // A cancelled edit starts from what is stored, never from a discarded draft.
+    const resetDraft = () => {
+        setValue(String(reward.rewardValue));
+        setUnit(reward.rewardUnit);
+        setDescription(reward.description);
+    };
+
     if (isEditing) {
         return (
             <form
                 onSubmit={(e) => {
                     e.preventDefault();
                     submit(async () => {
+                        // A cleared field is NaN, which JSON sends as null and
+                        // the server refuses with a raw constraint error.
+                        const rewardValue = parseFloat(value);
+                        if (!Number.isFinite(rewardValue)) return;
                         const result = await onEdit(reward.id, {
-                            rewardValue: parseFloat(value),
+                            rewardValue,
                             rewardUnit: unit,
                             description,
                         });
@@ -353,7 +366,7 @@ const RewardRow: React.FC<RewardRowProps> = ({ reward, onEdit, onDelete, isDelet
                 <button type="submit" disabled={isSaving} className="h-8 px-3 bg-foreground hover:bg-foreground/85 text-background rounded-md text-[11px] font-medium uppercase tracking-wider transition-colors disabled:opacity-30">
                     Save
                 </button>
-                <button type="button" onClick={() => setIsEditing(false)} className="h-8 px-2 text-[11px] text-muted-foreground hover:text-foreground">
+                <button type="button" onClick={() => { setIsEditing(false); resetDraft(); }} className="h-8 px-2 text-[11px] text-muted-foreground hover:text-foreground">
                     Cancel
                 </button>
             </form>

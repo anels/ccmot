@@ -36,7 +36,7 @@ Schema versions: the version is stored in `PRAGMA user_version`. `server/db.js` 
 
 ## API
 
-The backend serves `/api` on `127.0.0.1:3001` (host overridable with `CCMOT_HOST`, port fixed at 3001). CORS is limited to `CCMOT_ALLOWED_ORIGINS`; request bodies are capped at 10 MB to fit imports. There is no authentication, so the loopback binding is the security boundary.
+The backend serves `/api` on `127.0.0.1:3001` (host overridable with `CCMOT_HOST`, port fixed at 3001). CORS is limited to `CCMOT_ALLOWED_ORIGINS`; request bodies are capped at 200 MB, high enough that an export with images can be imported back. There is no authentication, so the loopback binding is the security boundary.
 
 | Method and path | Purpose |
 |---|---|

@@ -146,6 +146,11 @@ const RESOURCES = [
                 test: value => value === null || (typeof value === 'number' && Number.isFinite(value) && value > 0),
                 expected: 'must be a positive number',
             },
+            rewardUnit: {
+                // Empty is stored data: the app reads it as percent.
+                test: value => value === null || ['', '%', 'x', 'points'].includes(value),
+                expected: 'must be one of %, x, points',
+            },
         },
         upsert: true,
     },
@@ -192,6 +197,10 @@ function validate({ key, required, checks = {} }, params, fields) {
             problem = 'is required';
         } else if (checks[field] && !checks[field].test(value)) {
             problem = checks[field].expected;
+        } else if (typeof value === 'number' && field !== 'rewardValue') {
+            // Only rewardValue is numeric; SQLite text affinity would store a
+            // number in a text column as '1234.0'.
+            problem = 'must be text';
         }
         if (problem) {
             throw new HttpError(400, `${key}[${params.id}]: ${field} ${problem}`);
@@ -202,7 +211,10 @@ function validate({ key, required, checks = {} }, params, fields) {
 function createApp(db, { allowedOrigins, logRequests = true } = {}) {
     const app = express();
     app.use(cors({ origin: allowedOrigins }));
-    app.use(express.json({ limit: '10mb' })); // backups exceed the 100kb default
+    // Backups exceed the 100kb default, and an export may be far larger than
+    // 10mb (every offer and card type may carry a 512 KiB image), so the limit
+    // must cover what GET /api/initial-data can produce.
+    app.use(express.json({ limit: '200mb' }));
     if (logRequests) app.use(morgan('dev'));
 
     const selectAll = {};
@@ -239,6 +251,7 @@ function createApp(db, { allowedOrigins, logRequests = true } = {}) {
     const offerById = db.prepare('SELECT * FROM offers WHERE id = ?');
     const offers = RESOURCES.find(resource => resource.key === 'offers');
     const trackedByOffer = db.prepare('SELECT * FROM tracked_offers WHERE offerId = ?');
+    const trackedById = db.prepare('SELECT * FROM tracked_offers WHERE id = ?');
     const untrack = db.prepare('DELETE FROM tracked_offers WHERE id = ?');
 
     for (const resource of RESOURCES) {
@@ -250,7 +263,10 @@ function createApp(db, { allowedOrigins, logRequests = true } = {}) {
 
         app.post(`/api/${path}`, (req, res) => {
             if (resource.key === 'trackedOffers') {
-                const target = offerById.get((req.body ?? {}).offerId ?? null);
+                // Only a string can be looked up: anything else is rejected by
+                // create's validation as a 400, not a bind error.
+                const offerId = (req.body ?? {}).offerId;
+                const target = typeof offerId === 'string' ? offerById.get(offerId) : undefined;
                 if (target) assertTrackable(target.expiryDate, target.id);
             }
             try {
@@ -272,6 +288,19 @@ function createApp(db, { allowedOrigins, logRequests = true } = {}) {
             const fields = columns.filter(column => body[column] !== undefined);
             if (fields.length === 0) {
                 throw new HttpError(400, 'No updatable fields in request');
+            }
+            // Moving a row onto another offer or card obeys the same expiry rule
+            // as creating one; POST and with-cards already enforce it.
+            if (resource.key === 'trackedOffers') {
+                const row = trackedById.get(req.params.id);
+                if (row) {
+                    const nextOfferId = fields.includes('offerId') && typeof body.offerId === 'string' ? body.offerId : row.offerId;
+                    const nextCardId = fields.includes('cardId') && typeof body.cardId === 'string' ? body.cardId : row.cardId;
+                    if (nextOfferId !== row.offerId || nextCardId !== row.cardId) {
+                        const target = offerById.get(nextOfferId);
+                        if (target) assertTrackable(target.expiryDate, target.id);
+                    }
+                }
             }
             const changes = update(resource, toParams(resource, { ...body, id: req.params.id }, fields), fields);
             if (changes === 0) {
@@ -378,6 +407,11 @@ function createApp(db, { allowedOrigins, logRequests = true } = {}) {
                     if (trackedPairs.has(pair)) continue;
                     trackedPairs.add(pair);
                 }
+                // The upsert resource would silently keep the last row with a
+                // repeated id; every other table refuses the duplicate.
+                if (resource.upsert && ids[key].has(params.id)) {
+                    throw new HttpError(400, `${key}[${params.id}]: duplicate id`);
+                }
                 validate(resource, params, resource.columns);
                 try {
                     insert[resource.table].run(params);
@@ -393,27 +427,70 @@ function createApp(db, { allowedOrigins, logRequests = true } = {}) {
 
     // Replaces every table with the payload, or changes nothing if any row is rejected.
     app.post('/api/import', (req, res) => {
-        const body = req.body ?? {};
+        const body = req.body;
+        // express.json leaves body undefined for a non-JSON body (text/plain is
+        // a CORS simple request, so a cross-site page can send one). An empty
+        // object carries no table, and treating either as an empty import would
+        // wipe everything.
+        if (body === undefined || body === null || typeof body !== 'object' || Array.isArray(body)) {
+            throw new HttpError(400, 'import expects a JSON object with the tables to import');
+        }
+        // Clearing the database means sending the six tables empty, as an export
+        // does. A body with no table at all ({} or a typo) would wipe everything
+        // by accident, so it is refused.
+        if (!RESOURCES.some(({ key }) => body[key] !== undefined)) {
+            throw new HttpError(400, `import carries no known table; expected one of: ${RESOURCES.map(({ key }) => key).join(', ')}`);
+        }
         const data = {};
         for (const { key } of RESOURCES) {
-            data[key] = body[key] ?? [];
-            if (!Array.isArray(data[key])) {
+            // Checked before defaulting: null would otherwise become [] and
+            // wipe the table it names.
+            if (body[key] !== undefined && !Array.isArray(body[key])) {
                 throw new HttpError(400, `${key} must be an array`);
             }
+            data[key] = body[key] ?? [];
         }
         // The import replaces everything, so the data it replaces gets a copy
-        // first: the only recovery path for a mistaken import. A checkpoint
-        // folds the WAL back into the file so the copy holds every write.
+        // first: the only recovery path for a mistaken import. It is written
+        // beside the real one and rotated in only once the import has
+        // succeeded, so a rejected import cannot destroy the last good copy.
+        // A checkpoint folds the WAL back into the file so the copy holds
+        // every write.
+        let backupPath = null;
+        let pendingPath = null;
         if (db.name && db.name !== ':memory:') {
-            db.pragma('wal_checkpoint(TRUNCATE)');
-            const backupPath = `${db.name}.pre-import.bak`;
+            // A busy checkpoint leaves committed pages in the WAL, which the copy
+            // below would miss: the recovery file would be incomplete.
+            const [{ busy }] = db.pragma('wal_checkpoint(TRUNCATE)');
+            if (busy) {
+                throw new HttpError(500, 'Could not checkpoint the database before the backup: another connection is using it. Import cancelled.');
+            }
+            backupPath = `${db.name}.pre-import.bak`;
+            pendingPath = `${backupPath}.tmp`;
+            if (fs.existsSync(backupPath) && !fs.statSync(backupPath).isFile()) {
+                throw new HttpError(500, `Could not write the pre-import backup (${backupPath}): it is not a file. Import cancelled.`);
+            }
             try {
-                fs.copyFileSync(db.name, backupPath);
+                fs.copyFileSync(db.name, pendingPath);
             } catch (err) {
                 throw new HttpError(500, `Could not write the pre-import backup (${backupPath}): ${err.message}. Import cancelled.`);
             }
         }
-        replaceAll(data);
+        try {
+            replaceAll(data);
+        } catch (err) {
+            if (pendingPath) fs.rmSync(pendingPath, { force: true });
+            throw err;
+        }
+        if (pendingPath) {
+            try {
+                fs.renameSync(pendingPath, backupPath);
+            } catch (err) {
+                // The import itself succeeded; a stale backup is reported, not
+                // turned into a failed import.
+                console.error(`Could not rotate the pre-import backup (${backupPath}):`, err);
+            }
+        }
         res.json({ message: 'Import successful' });
     });
 

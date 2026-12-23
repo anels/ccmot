@@ -14,5 +14,7 @@ export function resolveMerchantLogo(
     builtIn: Record<string, string> = {},
 ): string | undefined {
     const key = merchantKey(name);
-    return merchantLogos.find(logo => logo.merchantKey === key)?.image || offerLogo || builtIn[key] || undefined;
+    // An own key only: 'constructor' must not resolve to Object's member.
+    const mark = Object.hasOwn(builtIn, key) ? builtIn[key] : undefined;
+    return merchantLogos.find(logo => logo.merchantKey === key)?.image || offerLogo || mark || undefined;
 }

@@ -23,8 +23,12 @@ export const groupByOffer = (items: TrackedItem[]): TrackedGroup[] => {
 // Values of different units cannot be compared (1000 points is not more than
 // 5%), so a list of mixed rewards ranks by unit first, best value within it.
 const UNIT_ORDER: Record<Reward['rewardUnit'], number> = { '%': 0, x: 1, points: 2 };
+// An unknown unit ranks before the known ones so the bad value is visible, and
+// the order stays total: a lookup that answered undefined would make the
+// comparator intransitive (NaN), not just imprecise.
+const unitRank = (unit: Reward['rewardUnit']) => (Object.hasOwn(UNIT_ORDER, unit) ? UNIT_ORDER[unit] : -1);
 export const byBestReward = (a: Reward, b: Reward) =>
-    UNIT_ORDER[a.rewardUnit] - UNIT_ORDER[b.rewardUnit] || b.rewardValue - a.rewardValue;
+    unitRank(a.rewardUnit) - unitRank(b.rewardUnit) || b.rewardValue - a.rewardValue;
 
 export type CategorySection = {
     category: string;
@@ -141,7 +145,9 @@ export function buildOffersExport(data: AppData, today = new Date()) {
             expires: offer.expiryDate,
         }));
 
-    const best_cards = data.rewards
+    // Within one category the better reward comes first, as GLOSSARY defines.
+    const best_cards = [...data.rewards]
+        .sort((a, b) => a.category.localeCompare(b.category) || byBestReward(a, b))
         .map(reward => {
             const type = typesById.get(reward.cardTypeId);
             return {
@@ -150,8 +156,7 @@ export function buildOffersExport(data: AppData, today = new Date()) {
                 description: reward.description,
                 card_product: type ? `${type.name} (${type.issuer})` : 'Unknown Card',
             };
-        })
-        .sort((a, b) => a.category.localeCompare(b.category));
+        });
 
     return { active_offers, best_cards };
 }

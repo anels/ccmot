@@ -4,6 +4,7 @@ import { api } from '../api/client';
 import { useStore } from './store';
 
 vi.mock('../api/client', () => ({
+    decodeAppData: (data: AppData) => data,
     api: Object.fromEntries([
         'importData', 'addCard', 'updateCard', 'deleteCard', 'saveOffer', 'deleteOffer',
         'addTrackedOffer', 'updateTrackedOfferStatus', 'deleteTrackedOffer',
