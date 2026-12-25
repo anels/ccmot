@@ -8,7 +8,7 @@ import { CatalogOfferCard } from './CatalogOfferCard';
 import { RewardConfig } from './RewardConfig';
 import CardManager from './CardManager';
 import { ThemeProvider } from '../hooks/theme-provider';
-import type { CardType, CreditCard, Offer, Reward } from '../types';
+import type { CardType, CreditCard, Offer, Reward, TrackedOffer } from '../types';
 import type { TrackedItem } from '../lib/dashboard';
 
 // The store's own actions, to put back after each test replaced some with mocks.
@@ -91,10 +91,25 @@ describe('C05 reward edit with a cleared value', () => {
         fireEvent.change(within(form).getByRole('spinbutton'), { target: { value: '' } });
         fireEvent.click(within(form).getByRole('button', { name: 'Save' }));
 
-        // A cleared value must not reach the server as NaN (JSON null). A fix may
-        // either block the submit or leave rewardValue out of the update.
-        const sent = updateReward.mock.calls.map(([, updates]) => (updates as Partial<Reward>).rewardValue);
-        expect(sent.every(v => v === undefined || (Number.isFinite(v) && v > 0))).toBe(true);
+        // A cleared value would reach the server as NaN (JSON null).
+        expect(updateReward).not.toHaveBeenCalled();
+    });
+
+    it('C05 a changed value is saved', async () => {
+        const updateReward = vi.fn().mockResolvedValue({ ok: true });
+        useStore.setState({ cardTypes: [makeCardType()], rewards: [makeReward()], offers: [], updateReward });
+
+        render(<RewardConfig />);
+        fireEvent.click(screen.getByText('Gold Card'));
+        fireEvent.click(screen.getByRole('button', { name: 'Edit reward' }));
+
+        const form = screen.getByRole('button', { name: 'Save' }).closest('form')!;
+        fireEvent.change(within(form).getByRole('spinbutton'), { target: { value: '7' } });
+        fireEvent.click(within(form).getByRole('button', { name: 'Save' }));
+
+        // Saving closes the inline form.
+        await vi.waitFor(() => expect(screen.queryByRole('button', { name: 'Save' })).toBeNull());
+        expect(updateReward).toHaveBeenCalledWith('r1', { rewardValue: 7, rewardUnit: '%', description: '' });
     });
 });
 
@@ -143,8 +158,10 @@ describe('C16 scheme-less offer links', () => {
 });
 
 describe('C18 expiry date round-trip', () => {
-    it('C18 an expiry date stored with a time component can be re-saved', () => {
+    it('C18 an expiry date stored with a time component can be re-saved', async () => {
+        const saveOffer = vi.fn().mockResolvedValue({ ok: true });
         useStore.setState({
+            saveOffer,
             offers: [makeOffer({ expiryDate: '2026-01-15T00:00:00.000Z' })],
             cards: [],
             cardTypes: [],
@@ -158,7 +175,54 @@ describe('C18 expiry date round-trip', () => {
 
         const dateInput = document.querySelector('input[type="date"]') as HTMLInputElement;
         expect(dateInput.value).toBe('2026-01-15');
-        expect(dateInput.checkValidity()).toBe(true);
+
+        fireEvent.click(screen.getByRole('button', { name: 'Update' }));
+
+        await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+        expect(saveOffer).toHaveBeenCalledWith(expect.objectContaining({ expiryDate: '2026-01-15' }), [], 'o1', []);
+    });
+});
+
+describe('the cards an offer is saved on', () => {
+    const openForm = (status: TrackedOffer['status']) => {
+        const saveOffer = vi.fn().mockResolvedValue({ ok: true });
+        const row: TrackedOffer = { id: 'x1', offerId: 'o1', cardId: 'c1', status, dateAdded: '2026-01-01T00:00:00.000Z' };
+        useStore.setState({
+            saveOffer,
+            offers: [makeOffer()],
+            cards: [makeCard(), makeCard({ id: 'c2', name: 'Travel Card' })],
+            cardTypes: [],
+            trackedOffers: [row],
+            rewards: [],
+            merchantLogos: [],
+        });
+        render(<OfferManager />);
+        fireEvent.click(screen.getByRole('button', { name: 'Edit offer' }));
+        return { saveOffer, row };
+    };
+
+    it('names only the rows seen when the form opened, so a later one survives', async () => {
+        const { saveOffer, row } = openForm('Added');
+        // Another tab tracks the offer on the second card while the form is open.
+        act(() => useStore.setState({ trackedOffers: [row, { ...row, id: 'x2', cardId: 'c2' }] }));
+
+        fireEvent.click(screen.getByRole('button', { name: 'Update' }));
+
+        await vi.waitFor(() => expect(saveOffer).toHaveBeenCalledWith(expect.anything(), ['c1'], 'o1', ['x1']));
+    });
+
+    it('asks before a save drops the record of a use', async () => {
+        const { saveOffer } = openForm('Used');
+        fireEvent.click(screen.getByRole('checkbox', { name: /Gold Card/ }));
+        fireEvent.click(screen.getByRole('button', { name: 'Update' }));
+
+        const warning = screen.getByRole('dialog', { name: 'Remove Cards' });
+        expect(warning.textContent).toContain('Gold Card (Used)');
+        expect(saveOffer).not.toHaveBeenCalled();
+
+        fireEvent.click(within(warning).getByRole('button', { name: 'Remove' }));
+
+        await vi.waitFor(() => expect(saveOffer).toHaveBeenCalledWith(expect.anything(), [], 'o1', ['x1']));
     });
 });
 
@@ -295,14 +359,15 @@ describe('C41 system theme changes', () => {
 });
 
 describe('C46 editing a card without last4', () => {
-    it('C46 an existing card without last4 can be edited and saved', () => {
-        useStore.setState({ cards: [makeCard({ last4: '' })], cardTypes: [] });
+    it('C46 an existing card without last4 can be edited and saved', async () => {
+        const updateCard = vi.fn().mockResolvedValue({ ok: true });
+        useStore.setState({ updateCard, cards: [makeCard({ last4: '' })], cardTypes: [] });
 
         render(<CardManager />);
         fireEvent.click(screen.getByRole('button', { name: 'Edit card' }));
 
-        const last4 = document.querySelector('input[inputmode="numeric"]') as HTMLInputElement;
-        expect(last4).not.toBeNull();
-        expect(last4.checkValidity()).toBe(true);
+        fireEvent.click(screen.getByRole('button', { name: 'Update' }));
+
+        await vi.waitFor(() => expect(updateCard).toHaveBeenCalledWith('c1', expect.objectContaining({ name: 'Gold Card', last4: '' })));
     });
 });

@@ -7,8 +7,9 @@ describe('monogram', () => {
         expect(monogram('Best Buy').initials).toBe('BB');
     });
 
-    it('is stable for the same name and differs between names', () => {
-        expect(monogram('Costco')).toEqual(monogram('Costco'));
+    it('takes its color from the name', () => {
+        // 'A' is 65 and 'B' is 66: (65 * 31 + 66) % 360 = 281.
+        expect(monogram('AB').background).toBe('hsl(281 52% 42%)');
         expect(monogram('Costco').background).not.toBe(monogram('Target').background);
     });
 

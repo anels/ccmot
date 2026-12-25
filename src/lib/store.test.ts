@@ -1,7 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AppData, CreditCard, TrackedOffer } from '../types';
-import { api } from '../api/client';
-import { useStore } from './store';
 
 vi.mock('../api/client', () => ({
     decodeAppData: (data: AppData) => data,
@@ -27,11 +25,19 @@ const filled = (): AppData => ({
     rewards: [{ id: 'r1', cardTypeId: 't1', category: 'Dining', rewardValue: 4, rewardUnit: '%', description: '' }],
 });
 
+// Loaded anew for each test: the store module keeps the last server answer
+// outside its state, which one test would hand to the next.
+let api: typeof import('../api/client').api;
+let useStore: typeof import('./store').useStore;
+
 const store = () => useStore.getState();
 const data = () => store().exportData();
 const down = () => Promise.reject(new Error('Failed to fetch'));
 
-beforeEach(() => {
+beforeEach(async () => {
+    vi.resetModules();
+    ({ api } = await import('../api/client'));
+    ({ useStore } = await import('./store'));
     vi.resetAllMocks();
     vi.spyOn(console, 'error').mockImplementation(() => {});
     useStore.setState({ ...filled(), error: null });
@@ -72,7 +78,7 @@ describe('a write the server rejects', () => {
 
         await store().deleteCard('c1');
 
-        expect(data()).toEqual(empty());
+        expect(store()).toMatchObject(empty());
     });
 
     it('keeps the saved result of a write running beside it', async () => {
@@ -141,6 +147,43 @@ describe('a write the server accepts', () => {
         expect(data().cards.map(row => row.name)).toEqual(['Gold', 'New']);
     });
 
+    const changes: [string, () => Promise<{ ok: boolean }>, () => Partial<AppData>][] = [
+        ['updateCard', () => store().updateCard('c1', { name: 'x' }), () => ({ cards: [{ ...card, name: 'x' }] })],
+        ['deleteCard', () => store().deleteCard('c1'), () => ({ cards: [], trackedOffers: [] })],
+        ['deleteOffer', () => store().deleteOffer('o1'), () => ({ offers: [], trackedOffers: [] })],
+        ['updateOfferStatus', () => store().updateOfferStatus('x1', 'Used'), () => ({ trackedOffers: [{ ...tracked, status: 'Used' }] })],
+        ['deleteTrackedOffer', () => store().deleteTrackedOffer('x1'), () => ({ trackedOffers: [] })],
+        ['updateCardType', () => store().updateCardType('t1', { name: 'x' }), () => ({ cardTypes: [{ ...filled().cardTypes[0], name: 'x' }] })],
+        ['updateReward', () => store().updateReward('r1', { rewardValue: 5 }), () => ({ rewards: [{ ...filled().rewards[0], rewardValue: 5 }] })],
+        ['deleteReward', () => store().deleteReward('r1'), () => ({ rewards: [] })],
+    ];
+
+    it.each(changes)('%s changes only its own rows', async (_name, write, changed) => {
+        const other = {
+            cards: [{ ...card, id: 'c9' }], offers: [{ ...offer, id: 'o9' }],
+            trackedOffers: [{ ...tracked, id: 'x9', offerId: 'o9', cardId: 'c9' }],
+            cardTypes: [{ ...filled().cardTypes[0], id: 't9' }], rewards: [{ ...filled().rewards[0], id: 'r9' }],
+        };
+        const withOther = (rows: AppData): AppData => ({
+            ...rows,
+            cards: [...rows.cards, ...other.cards], offers: [...rows.offers, ...other.offers],
+            trackedOffers: [...rows.trackedOffers, ...other.trackedOffers],
+            cardTypes: [...rows.cardTypes, ...other.cardTypes], rewards: [...rows.rewards, ...other.rewards],
+        });
+        useStore.setState(withOther(filled()));
+
+        expect(await write()).toEqual({ ok: true });
+
+        expect(data()).toEqual(withOther({ ...filled(), ...changed() }));
+    });
+
+    it('does not track an offer twice on one card', async () => {
+        expect(await store().trackOffer('o1', 'c1')).toEqual({ ok: true });
+
+        expect(api.addTrackedOffer).not.toHaveBeenCalled();
+        expect(data().trackedOffers).toEqual([tracked]);
+    });
+
     it('clears the message of an earlier failure', async () => {
         useStore.setState({ error: 'Failed to add card (Failed to fetch). The change was not saved.' });
 
@@ -199,6 +242,26 @@ describe('a write the server accepts', () => {
     });
 });
 
+describe('initialize', () => {
+    it('shows what the server holds', async () => {
+        useStore.setState(empty());
+        vi.mocked(api.getRawInitialData).mockResolvedValue(filled());
+
+        await store().initialize();
+
+        // The state itself: exportData would hand back the raw answer.
+        expect(store()).toMatchObject({ ...filled(), isLoading: false, error: null });
+    });
+
+    it('says so when the backend is down', async () => {
+        vi.mocked(api.getRawInitialData).mockImplementation(down);
+
+        await store().initialize();
+
+        expect(store()).toMatchObject({ isLoading: false, error: 'Failed to load data. Is the backend running?' });
+    });
+});
+
 describe('importData', () => {
     it('answers the server error without raising the banner', async () => {
         vi.mocked(api.importData).mockRejectedValue(new Error('cards[c1]: name is required'));
@@ -212,7 +275,7 @@ describe('importData', () => {
         vi.mocked(api.getRawInitialData).mockResolvedValue(empty());
 
         expect(await store().importData(empty())).toEqual({ ok: true });
-        expect(data()).toEqual(empty());
+        expect(store()).toMatchObject(empty());
     });
 
     it('answers an unreadable backup as a failure', async () => {

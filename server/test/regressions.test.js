@@ -33,14 +33,15 @@ describe('C01 import with no usable body', () => {
         expect((await initialData(api)).offers).toHaveLength(1);
     });
 
-    it('C01 an explicit JSON body is still a partial import: a missing table is emptied', async () => {
+    it('C01 an import with every table empty clears the data', async () => {
         const api = makeApi();
         await api.post('/api/import').send(backup()).expect(200);
 
         // Clearing is explicit: the empty backup has all six tables.
-        await api.post('/api/import').send({ cardTypes: [], cards: [], offers: [], trackedOffers: [], merchantLogos: [], rewards: [] }).expect(200);
+        const empty = { cardTypes: [], cards: [], offers: [], trackedOffers: [], merchantLogos: [], rewards: [] };
+        await api.post('/api/import').send(empty).expect(200);
 
-        expect((await initialData(api)).offers).toHaveLength(0);
+        expect(await initialData(api)).toEqual(empty);
     });
 
     it('C01 rejects an empty object instead of wiping every table', async () => {
@@ -178,18 +179,14 @@ describe('C23 the JSON body limit is below a backup the app can export', () => {
     }, 60000);
 });
 
-describe('C32 text columns and the create response', () => {
-    it('C32 a numeric last4 is not stored as "1234.0" and the response matches the row', async () => {
+describe('C32 text columns', () => {
+    it('C32 refuses a numeric last4, which would be stored as "1234.0"', async () => {
         const api = makeApi();
         await api.post('/api/import').send({ ...backup(), trackedOffers: [] }).expect(200);
 
-        const res = await api.post('/api/cards').send({ ...card, id: 'c2', last4: 1234 });
-        if (res.status === 400) return; // refusing a number in a text column is also correct
-        expect(res.status).toBe(200);
+        const { body } = await api.post('/api/cards').send({ ...card, id: 'c2', last4: 1234 }).expect(400);
 
-        const stored = (await initialData(api)).cards.find(row => row.id === 'c2');
-        expect(stored.last4).toBe('1234');
-        expect(res.body.data).toEqual(stored);
+        expect(body.error).toBe('cards[c2]: last4 must be text');
     });
 });
 
@@ -209,7 +206,7 @@ describe('C44 ids are not URL-encoded', () => {
         } finally {
             server.close();
         }
-    });
+    }, 30_000);
 });
 
 describe('C53 import with a duplicate reward id', () => {

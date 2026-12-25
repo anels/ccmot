@@ -1,6 +1,33 @@
 import { describe, expect, it } from 'vitest';
 import type { CardType, CreditCard } from '../types';
-import { formatReward, isSafeOfferUrl, parseOfferDate, resolveCards } from './utils';
+import { formatReward, getReadableTextColor, isSafeOfferUrl, offerHref, parseOfferDate, resolveCards } from './utils';
+
+describe('getReadableTextColor', () => {
+    const DARK = '#0A0A0A';
+    const LIGHT = '#FFFFFF';
+
+    it.each([
+        ['#000000', LIGHT], ['#0A4F89', LIGHT], ['#FF0000', LIGHT], ['#0000FF', LIGHT],
+        ['#FFFFFF', DARK], ['#FFEB3B', DARK], ['#00FFFF', DARK],
+        // A gray's luminance is its own channel value: 159, then the threshold of 160.
+        ['#9F9F9F', LIGHT], ['#A0A0A0', DARK],
+        ['#fff', DARK], ['#000', LIGHT],
+    ])('puts readable text on %s', (background, text) => {
+        expect(getReadableTextColor(background)).toBe(text);
+    });
+
+    it.each([undefined, '', '#12345', '#GGGGGG'])('falls back to white text for %s', (background) => {
+        expect(getReadableTextColor(background)).toBe(LIGHT);
+    });
+});
+
+describe('offerHref', () => {
+    it('keeps a full link and gives a scheme-less one https', () => {
+        expect(offerHref('https://a.example/x')).toBe('https://a.example/x');
+        expect(offerHref('HTTP://a.example')).toBe('HTTP://a.example');
+        expect(offerHref(' www.a.example ')).toBe('https://www.a.example');
+    });
+});
 
 describe('formatReward', () => {
     it('writes each unit its own way', () => {
