@@ -49,10 +49,14 @@ export async function startServer(supplied) {
     };
 }
 
-// Runs the CLI as a real process. Async: the server lives in this process.
-export async function run(args, url, timeoutMs = 15000) {
-    const full = url === undefined ? args : [...args, '--api-url', url];
-    const child = spawn(process.execPath, [CLI, ...full], { stdio: ['ignore', 'pipe', 'pipe'] });
+// Runs the CLI as a real process, the way an agent would.
+export const run = (args, url, timeoutMs) =>
+    spawnNode([CLI, ...args, ...(url === undefined ? [] : ['--api-url', url])], timeoutMs);
+
+// Async: the server lives in this process, and a synchronous wait would block
+// the event loop the child's request needs.
+export async function spawnNode(args, timeoutMs = 15000) {
+    const child = spawn(process.execPath, args, { stdio: ['ignore', 'pipe', 'pipe'] });
     let stdout = '';
     let stderr = '';
     child.stdout.on('data', (c) => { stdout += c; });

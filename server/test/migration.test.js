@@ -21,13 +21,14 @@ const UNVERSIONED_SCHEMA = `
         rewardValue REAL NOT NULL, rewardUnit TEXT NOT NULL, description TEXT);
 
     INSERT INTO card_types VALUES ('t1', 'Gold', 'Amex', NULL);
-    INSERT INTO cards VALUES ('c1', 'Gold', 'Amex', '1234', '#52525B', '', '', 't1');
-    INSERT INTO cards VALUES ('c2', 'Old', 'Chase', '9999', '#0A4F89', '', '', 'deleted-type');
-    INSERT INTO offers VALUES ('o1', 'Best Buy', 'Spend $100', '', 'Shopping', '2030-01-31', 'https://example.com');
+    INSERT INTO card_types VALUES ('t2', 'Sapphire', 'Chase', '#1A73E8');
+    INSERT INTO cards VALUES ('c1', 'My Gold', 'Amex', '1234', '#52525B', 'Alex', 'Joint account', 't1');
+    INSERT INTO cards VALUES ('c2', 'Old', 'Chase', '9999', '#0A4F89', 'Sam', 'Closed', 'deleted-type');
+    INSERT INTO offers VALUES ('o1', 'Best Buy', 'Spend $100', 'Online only', 'Shopping', '2030-01-31', 'https://example.com');
     INSERT INTO tracked_offers VALUES ('x1', 'o1', 'c1', 'Used', '2029-12-01');
     INSERT INTO tracked_offers VALUES ('x2', 'o1', 'c1', 'Added', '2029-12-02');
     INSERT INTO tracked_offers VALUES ('x3', 'o1', 'deleted-card', 'Added', '2029-12-03');
-    INSERT INTO rewards VALUES ('r1', 't1', 'Dining', 4, '%', '');
+    INSERT INTO rewards VALUES ('r1', 't1', 'Dining', 4, 'x', 'Up to $500');
     INSERT INTO rewards VALUES ('r2', 'deleted-type', 'Dining', 1, '%', '');
 `;
 
@@ -61,14 +62,24 @@ describe('openDatabase', () => {
         const db = openDatabase(dbPath);
         const all = (sql) => db.prepare(sql).all();
 
-        expect(all('SELECT id, cardTypeId FROM cards ORDER BY id')).toEqual([
-            { id: 'c1', cardTypeId: 't1' },
-            { id: 'c2', cardTypeId: null },
+        // Whole rows, each column with its own value: a swapped or dropped column must show.
+        expect(all('SELECT * FROM card_types ORDER BY id')).toEqual([
+            { id: 't1', name: 'Gold', issuer: 'Amex', color: '#374151', image: null },
+            { id: 't2', name: 'Sapphire', issuer: 'Chase', color: '#1A73E8', image: null },
         ]);
-        expect(all('SELECT id, color FROM card_types')).toEqual([{ id: 't1', color: '#374151' }]);
-        expect(all('SELECT id, status FROM tracked_offers')).toEqual([{ id: 'x1', status: 'Used' }]);
-        expect(all('SELECT id FROM rewards')).toEqual([{ id: 'r1' }]);
-        expect(all('SELECT url FROM offers')).toEqual([{ url: 'https://example.com' }]);
+        expect(all('SELECT * FROM cards ORDER BY id')).toEqual([
+            { id: 'c1', name: 'My Gold', issuer: 'Amex', last4: '1234', color: '#52525B', cardHolder: 'Alex', notes: 'Joint account', cardTypeId: 't1' },
+            { id: 'c2', name: 'Old', issuer: 'Chase', last4: '9999', color: '#0A4F89', cardHolder: 'Sam', notes: 'Closed', cardTypeId: null },
+        ]);
+        expect(all('SELECT * FROM offers')).toEqual([
+            { id: 'o1', merchantName: 'Best Buy', description: 'Spend $100', terms: 'Online only', category: 'Shopping', expiryDate: '2030-01-31', url: 'https://example.com', logo: null },
+        ]);
+        expect(all('SELECT * FROM tracked_offers')).toEqual([
+            { id: 'x1', offerId: 'o1', cardId: 'c1', status: 'Used', dateAdded: '2029-12-01' },
+        ]);
+        expect(all('SELECT * FROM rewards')).toEqual([
+            { id: 'r1', cardTypeId: 't1', category: 'Dining', rewardValue: 4, rewardUnit: 'x', description: 'Up to $500' },
+        ]);
         expect(all("SELECT name FROM sqlite_master WHERE name LIKE 'legacy_%'")).toEqual([]);
         expect(db.pragma('foreign_key_check')).toEqual([]);
         db.close();

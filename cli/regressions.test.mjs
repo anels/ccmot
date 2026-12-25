@@ -1,8 +1,11 @@
 // Batch B: CLI findings. Each test asserts the behavior the app/CLI contract
 // implies, so it fails on current code only when the finding is real.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createServer } from 'node:http';
 import { run, startServer, stamp } from '../server/test/hunt-helpers.mjs';
+
+// Each command is a new process, and a busy machine starts one slowly.
+vi.setConfig({ testTimeout: 30_000 });
 
 const json = (res) => JSON.parse(res.stdout);
 

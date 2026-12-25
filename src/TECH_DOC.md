@@ -97,7 +97,9 @@ The port is fixed at 3001.
 - `server/test/migration.test.js`: legacy databases rebuild into version 1 without losing valid rows.
 - `server/test/startup.test.js`: a failed listen is reported, not claimed as running.
 - `server/test/statuses.test.js`: the status list is the same in the server, the frontend types and the CLI.
+- `server/test/frontend-contract.test.js`: the app's own store and API client against the real API.
 - `src/lib/*.test.ts` and `src/api/client.test.ts`: the pure derivations (dashboard, lifecycle, backup upgrade, store behavior, utilities) and the client's decoding.
+- `src/components/*.test.tsx` and `src/hooks/*.test.tsx`: forms, dialogs and the backup import, in jsdom.
 - `cli/cli.test.mjs`: the CLI against a real server process on an in-memory database.
 
 Keep the whole suite green before every commit.

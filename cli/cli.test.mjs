@@ -1,131 +1,104 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { spawn } from 'node:child_process';
-import { createServer } from 'node:http';
-import { symlinkSync, unlinkSync } from 'node:fs';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { fileURLToPath } from 'node:url';
-import { openDatabase } from '../server/db.js';
-import { createApp } from '../server/app.js';
+import path from 'node:path';
+import { CLI, run as runCli, spawnNode, stamp, startServer } from '../server/test/hunt-helpers.mjs';
 
-const CLI = fileURLToPath(new URL('./ccmot.mjs', import.meta.url));
+// Each command is a new process, and a busy machine starts one slowly.
+vi.setConfig({ testTimeout: 30_000 });
 
-let httpServer;
-let base;
+const image = 'data:image/png;base64,iVBORw0KGgo=';
 
-beforeAll(async () => {
-    const db = openDatabase(':memory:');
-    httpServer = createServer(createApp(db, { logRequests: false }));
-    await new Promise((resolve) => httpServer.listen(0, '127.0.0.1', resolve));
-    base = `http://127.0.0.1:${httpServer.address().port}/api`;
-
-    const seed = async (resource, body) => {
-        const res = await fetch(`${base}/${resource}`, {
-            method: 'POST',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify(body),
-        });
-        return (await res.json()).data;
-    };
-    const type = await seed('card-types', { id: 't-1', name: 'Sapphire', issuer: 'Chase', color: '#1a73e8' });
-    await seed('cards', { id: 'c-1', name: 'Chase Freedom', issuer: 'Chase', last4: '1234', color: '#4285f4', cardTypeId: type.id });
-    await seed('cards', { id: 'c-2', name: 'Amex Gold', issuer: 'Amex', last4: '5678', color: '#f4b400' });
-    // A local date, as the CLI reads expiry dates: a UTC date is a day ahead
-    // once the local date falls behind UTC.
-    const soonDate = new Date();
-    soonDate.setDate(soonDate.getDate() + 3);
-    const soon = `${soonDate.getFullYear()}-${String(soonDate.getMonth() + 1).padStart(2, '0')}-${String(soonDate.getDate()).padStart(2, '0')}`;
-    await seed('offers', { id: 'o-1', merchantName: 'Amazon', description: 'Spend 100 get 20', category: 'Shopping', expiryDate: soon });
-    await seed('offers', { id: 'o-2', merchantName: 'Amazon Web', description: 'Cloud credit', category: 'Shopping' });
-    await seed('rewards', { id: 'r-1', cardTypeId: type.id, category: 'Dining', rewardValue: 3, rewardUnit: '%' });
-    await seed('rewards', { id: 'r-2', cardTypeId: type.id, category: 'Dining', rewardValue: 5, rewardUnit: 'x' });
+// Every test starts from this data, so none depends on what another one wrote.
+const dataset = () => ({
+    cardTypes: [{ id: 't-1', name: 'Sapphire', issuer: 'Chase', color: '#1a73e8' }],
+    cards: [
+        { id: 'c-1', name: 'Chase Freedom', issuer: 'Chase', last4: '1234', color: '#4285f4', cardTypeId: 't-1' },
+        { id: 'c-2', name: 'Amex Gold', issuer: 'Amex', last4: '5678', color: '#f4b400' },
+    ],
+    offers: [
+        { id: 'o-1', merchantName: 'Amazon', description: 'Spend 100 get 20', category: 'Shopping', expiryDate: stamp(3) },
+        { id: 'o-2', merchantName: 'Amazon Web', description: 'Cloud credit', category: 'Shopping' },
+        { id: 'o-3', merchantName: 'Later', description: 'Next month', category: 'Travel', expiryDate: stamp(30) },
+    ],
+    trackedOffers: [
+        { id: 'tk-1', offerId: 'o-1', cardId: 'c-1', status: 'Added', dateAdded: '2026-01-01T00:00:00.000Z' },
+        { id: 'tk-2', offerId: 'o-3', cardId: 'c-2', status: 'Used', dateAdded: '2026-01-01T00:00:00.000Z' },
+    ],
+    merchantLogos: [{ id: 'l-1', merchantKey: 'amazon', image }],
+    rewards: [
+        { id: 'r-1', cardTypeId: 't-1', category: 'Dining', rewardValue: 3, rewardUnit: '%' },
+        { id: 'r-2', cardTypeId: 't-1', category: 'Dining', rewardValue: 5, rewardUnit: 'x' },
+        { id: 'r-3', cardTypeId: 't-1', category: 'Travel', rewardValue: 2, rewardUnit: 'points' },
+    ],
 });
 
-afterAll(() => {
-    // fetch keeps keep-alive sockets open; without this the suite never exits.
-    httpServer.closeAllConnections();
-    httpServer.close();
-});
+let server;
 
-// Runs the CLI as a real process, the way an agent would, against the test
-// API. Async on purpose: the server lives in this process, and a synchronous
-// wait would block the event loop the child's request needs.
-async function run(args, timeoutMs = 10000, url = base) {
-    const child = spawn(process.execPath, [CLI, ...args, '--api-url', url], { stdio: ['ignore', 'pipe', 'pipe'] });
-    let stdout = '';
-    let stderr = '';
-    child.stdout.on('data', (chunk) => { stdout += chunk; });
-    child.stderr.on('data', (chunk) => { stderr += chunk; });
-    const timer = setTimeout(() => child.kill('SIGKILL'), timeoutMs);
-    const code = await new Promise((resolve) => child.on('close', (status) => {
-        clearTimeout(timer);
-        resolve(status);
-    }));
-    return {
-        code,
-        stdout,
-        stderr,
-        json: () => JSON.parse(stdout),
-        err: () => JSON.parse(stderr),
-    };
+beforeAll(async () => { server = await startServer(); });
+afterAll(() => server.close());
+
+const seed = async (over = {}) => {
+    const { status, json } = await server.post('import', { ...dataset(), ...over });
+    expect(status, JSON.stringify(json)).toBe(200);
+};
+beforeEach(() => seed());
+
+const stored = async () => (await fetch(`${server.base}/initial-data`)).json();
+
+async function run(args, url = server.base) {
+    const result = await runCli(args, url);
+    return { ...result, json: () => JSON.parse(result.stdout), err: () => JSON.parse(result.stderr) };
 }
+const ids = (result) => result.json().map((row) => row.id);
 
 describe('reads', () => {
     it('lists a resource', async () => {
         const result = await run(['list', 'offers']);
         expect(result.code).toBe(0);
-        const rows = result.json();
-        expect(rows).toHaveLength(2);
-        expect(rows.map((row) => row.merchantName).sort()).toEqual(['Amazon', 'Amazon Web']);
+        expect(result.json().map((row) => row.merchantName)).toEqual(['Amazon', 'Amazon Web', 'Later']);
     });
 
-    it('filters with --query and --status', async () => {
-        expect((await run(['list', 'offers', '--query', 'cloud'])).json()).toHaveLength(1);
-        expect((await run(['list', 'tracked', '--status', 'Added'])).json()).toHaveLength(0);
+    it('filters with --query, --status and --expiring-within', async () => {
+        expect(ids(await run(['list', 'offers', '--query', 'cloud']))).toEqual(['o-2']);
+        expect(ids(await run(['list', 'tracked', '--status', 'Used']))).toEqual(['tk-2']);
+        expect(ids(await run(['list', 'offers', '--expiring-within', '7']))).toEqual(['o-1']);
     });
 
     it('sums up the dashboard numbers', async () => {
-        const tracked = await fetch(`${base}/tracked-offers`, {
-            method: 'POST',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ id: 'tk-1', offerId: 'o-1', cardId: 'c-1', status: 'Added', dateAdded: new Date().toISOString() }),
-        }).then((res) => res.json());
-        expect(tracked.data.status).toBe('Added');
-
         const summary = (await run(['summary'])).json();
-        expect(summary.trackedByStatus).toEqual({ Added: 1, Used: 0, Awarded: 0, Expired: 0 });
-        expect(summary.expiringSoon).toHaveLength(1);
-        expect(summary.expiringSoon[0].merchantName).toBe('Amazon');
-        expect(summary.expiringSoon[0].card).toBe('1234');
-        expect(summary.expiringSoon[0].daysLeft).toBe(3);
+        expect(summary.trackedByStatus).toEqual({ Added: 1, Used: 1, Awarded: 0, Expired: 0 });
+        expect(summary.expiringSoon).toMatchObject([{ trackedId: 'tk-1', merchantName: 'Amazon', card: '1234', daysLeft: 3 }]);
         expect(summary.bestRewards).toEqual([
             { category: 'Dining', reward: '3%', cardType: 'Sapphire', cardTypeId: 't-1' },
             { category: 'Dining', reward: '5x', cardType: 'Sapphire', cardTypeId: 't-1' },
+            { category: 'Travel', reward: '2 pts', cardType: 'Sapphire', cardTypeId: 't-1' },
         ]);
     });
 
-    it('excludes Used and Awarded offers from expiringSoon', async () => {
-        await fetch(`${base}/tracked-offers/tk-1`, {
-            method: 'PUT',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ status: 'Used' }),
-        });
-        expect((await run(['summary'])).json().expiringSoon).toHaveLength(0);
+    it.each(['Used', 'Awarded'])('excludes %s offers from expiringSoon', async (status) => {
+        await seed({ trackedOffers: [{ ...dataset().trackedOffers[0], status }] });
+        expect((await run(['summary'])).json().expiringSoon).toEqual([]);
     });
 
-    it('adds a merchant logo and addresses it by merchant name', async () => {
-        const image = 'data:image/png;base64,iVBORw0KGgo=';
-        await run(['add', 'merchant-logos', '--merchantKey', 'best buy', '--image', image]);
-
-        expect((await run(['update', 'merchant-logos', 'Best Buy', '--image', image])).code).toBe(0);
-        expect((await run(['list', 'merchant-logos'])).json()).toEqual([
-            { id: expect.any(String), merchantKey: 'best buy', image },
-        ]);
+    it('counts a stored Added row past its expiry as Expired, like the app shows it', async () => {
+        await seed({ offers: [{ ...dataset().offers[0], expiryDate: '2020-01-01' }] });
+        expect((await run(['summary'])).json().trackedByStatus).toEqual({ Added: 0, Used: 0, Awarded: 0, Expired: 1 });
     });
 
-    it('exports the full import shape', async () => {
-        const data = (await run(['export'])).json();
+    it('exports the full import shape, to the screen or to a file', async () => {
+        const data = await stored();
         expect(Object.keys(data).sort()).toEqual(['cardTypes', 'cards', 'merchantLogos', 'offers', 'rewards', 'trackedOffers']);
-        expect(data.offers).toHaveLength(2);
+        expect((await run(['export'])).json()).toEqual(data);
+
+        const dir = mkdtempSync(path.join(tmpdir(), 'ccmot-cli-'));
+        try {
+            const out = path.join(dir, 'backup.json');
+            expect((await run(['export', '--out', out])).json()).toEqual({ savedTo: out });
+            expect(JSON.parse(readFileSync(out, 'utf8'))).toEqual(data);
+        } finally {
+            rmSync(dir, { recursive: true, force: true });
+        }
     });
 });
 
@@ -137,9 +110,18 @@ describe('writes', () => {
         const updated = await run(['update', 'cards', 'Citi Double Cash', '--notes', 'backup card']);
         expect(updated.code).toBe(0);
         expect(updated.json()).toEqual({ id: added.id, updated: ['notes'] });
+        expect((await stored()).cards.find((row) => row.id === added.id).notes).toBe('backup card');
+    });
 
-        const rows = (await run(['list', 'cards', '--query', 'Citi'])).json();
-        expect(rows[0].notes).toBe('backup card');
+    it('adds a merchant logo and addresses one by merchant name', async () => {
+        await run(['add', 'merchant-logos', '--merchantKey', 'best buy', '--image', image]);
+
+        const changed = 'data:image/png;base64,AAAA';
+        expect((await run(['update', 'merchant-logos', 'Best Buy', '--image', changed])).code).toBe(0);
+        expect((await stored()).merchantLogos).toEqual([
+            { id: 'l-1', merchantKey: 'amazon', image },
+            { id: expect.any(String), merchantKey: 'best buy', image: changed },
+        ]);
     });
 
     it('updates an offer by merchant name and reports ambiguity', async () => {
@@ -154,37 +136,40 @@ describe('writes', () => {
 
     it('tracks an offer by name and last4, and refuses a duplicate', async () => {
         const tracked = (await run(['track', 'amazon web', '--card', '5678'])).json();
-        expect(tracked.offerId).toBe('o-2');
-        expect(tracked.cardId).toBe('c-2');
-        expect(tracked.status).toBe('Added');
+        expect(tracked).toMatchObject({ offerId: 'o-2', cardId: 'c-2', status: 'Added' });
 
         const duplicate = await run(['track', 'amazon web', '--card', '5678']);
         expect(duplicate.code).toBe(1);
         expect(duplicate.err().error).toContain('already tracked');
     });
 
-    it('changes a status by tracked id and rejects an unknown status', async () => {
-        expect((await run(['set-status', 'amazon web', 'Expired'])).json()).toEqual({ id: expect.any(String), status: 'Expired' });
-        expect((await run(['set-status', 'amazon web', 'Returned'])).code).toBe(3);
+    it('changes a status by merchant name and rejects an unknown status', async () => {
+        expect((await run(['set-status', 'later', 'Awarded'])).json()).toEqual({ id: 'tk-2', status: 'Awarded' });
+        expect((await stored()).trackedOffers.map((row) => row.status)).toEqual(['Added', 'Awarded']);
+        expect((await run(['set-status', 'later', 'Returned'])).code).toBe(3);
     });
 
-    it('previews writes with --dry-run without sending them', async () => {
-        const before = (await run(['list', 'offers'])).json().length;
-        const dry = (await run(['add', 'offers', '--merchantName', 'Target', '--description', '5 back', '--dry-run'])).json();
-        expect(dry.dryRun).toBe(true);
-        expect(dry.method).toBe('POST');
-        expect(dry.body.merchantName).toBe('Target');
-        expect((await run(['list', 'offers'])).json().length).toBe(before);
+    it.each([
+        ['POST', ['add', 'offers', '--merchantName', 'Target', '--description', '5 back']],
+        ['PUT', ['update', 'offers', 'Later', '--terms', 'x']],
+        ['POST', ['track', 'amazon web', '--card', '5678']],
+        ['PUT', ['set-status', 'tk-1', 'Used']],
+        ['DELETE', ['remove', 'cards', '1234', '--yes']],
+    ])('previews a %s with --dry-run without sending it: %j', async (method, args) => {
+        const before = await stored();
+        expect((await run([...args, '--dry-run'])).json()).toMatchObject({ dryRun: true, method });
+        expect(await stored()).toEqual(before);
     });
 
     it('requires --yes to delete', async () => {
-        expect((await run(['remove', 'cards', 'Citi Double Cash'])).code).toBe(3);
-        expect((await run(['list', 'cards', '--query', 'Citi'])).json()).toHaveLength(1);
+        const before = await stored();
+        expect((await run(['remove', 'cards', '5678'])).code).toBe(3);
+        expect(await stored()).toEqual(before);
 
-        const removed = await run(['remove', 'cards', '9999', '--yes']);
+        const removed = await run(['remove', 'cards', '5678', '--yes']);
         expect(removed.code).toBe(0);
         expect(removed.json().deleted).toBe(true);
-        expect((await run(['list', 'cards', '--query', 'Citi'])).json()).toHaveLength(0);
+        expect((await stored()).cards.map((row) => row.id)).toEqual(['c-1']);
     });
 
     it('passes the API validation through with exit code 1', async () => {
@@ -197,6 +182,22 @@ describe('writes', () => {
         const bad = await run(['add', 'offers', '--merchantName', 'X', '--description', 'Y', '--category', 'Shopping', '--expiryDate', '2026-02-30']);
         expect(bad.code).toBe(1);
         expect(bad.err().error).toContain('YYYY-MM-DD');
+    });
+});
+
+describe('the fields each resource takes', () => {
+    // The CLI keeps its own copy of the server's columns. A stored row has them all.
+    it.each([
+        ['card-types', 'cardTypes'], ['cards', 'cards'], ['offers', 'offers'],
+        ['tracked-offers', 'trackedOffers'], ['merchant-logos', 'merchantLogos'], ['rewards', 'rewards'],
+    ])('are the columns the server has for %s', async (resource, key) => {
+        const columns = Object.keys((await stored())[key][0]).filter((column) => column !== 'id');
+
+        const { error } = (await run(['add', resource])).err();
+        expect(error).toBe(`nothing to add; pass one of: ${columns.join(', ')}`);
+
+        const help = (await run(['fields'])).stdout.split('\n').map((line) => line.trim().split(/\s+/));
+        expect(help.find(([name]) => name === resource).slice(1).map((field) => field.replace(',', ''))).toEqual(columns);
     });
 });
 
@@ -220,24 +221,22 @@ describe('arg parsing', () => {
     });
 
     it('runs through a symlink, the way an npm bin install invokes it', async () => {
-        const link = `${tmpdir()}/ccmot-test-bin-${process.pid}`;
+        const dir = mkdtempSync(path.join(tmpdir(), 'ccmot-cli-'));
         try {
+            const link = path.join(dir, 'ccmot');
             symlinkSync(CLI, link);
-            const child = spawn(process.execPath, [link, 'list', 'offers', '--api-url', base], { stdio: ['ignore', 'pipe', 'pipe'] });
-            let stdout = '';
-            child.stdout.on('data', (chunk) => { stdout += chunk; });
-            const code = await new Promise((resolve) => child.on('close', resolve));
+            const { code, stdout } = await spawnNode([link, 'list', 'offers', '--api-url', server.base]);
             expect(code).toBe(0);
-            expect(JSON.parse(stdout)).toHaveLength(2);
+            expect(JSON.parse(stdout)).toHaveLength(3);
         } finally {
-            try { unlinkSync(link); } catch { /* already gone */ }
+            rmSync(dir, { recursive: true, force: true });
         }
     });
 });
 
 describe('failure paths', () => {
     it('reports an unreachable server with exit code 4', async () => {
-        const result = await run(['list', 'offers'], 10000, 'http://127.0.0.1:1/api');
+        const result = await run(['list', 'offers'], 'http://127.0.0.1:1/api');
         expect(result.code).toBe(4);
         expect(result.err().error).toContain('Start the server first');
     });
@@ -245,23 +244,5 @@ describe('failure paths', () => {
     it('reports an unknown resource and command with exit code 3', async () => {
         expect((await run(['list', 'nope'])).code).toBe(3);
         expect((await run(['frobnicate'])).code).toBe(3);
-    });
-});
-
-describe('summary status counts', () => {
-    it('count a stored Added row past its expiry as Expired, like the app shows it', async () => {
-        await fetch(`${base}/import`, {
-            method: 'POST',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({
-                cardTypes: [], rewards: [],
-                cards: [{ id: 'c-1', name: 'Chase Freedom', issuer: 'Chase', last4: '1234', color: '#4285f4' }],
-                offers: [{ id: 'o-old', merchantName: 'Old', description: 'Gone', category: 'Shopping', expiryDate: '2020-01-01' }],
-                trackedOffers: [{ id: 'tk-old', offerId: 'o-old', cardId: 'c-1', status: 'Added', dateAdded: '2019-12-01T00:00:00.000Z' }],
-            }),
-        });
-
-        const summary = (await run(['summary'])).json();
-        expect(summary.trackedByStatus).toEqual({ Added: 0, Used: 0, Awarded: 0, Expired: 1 });
     });
 });

@@ -1,14 +1,18 @@
+import fs from 'node:fs';
 import { createRequire } from 'node:module';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const require = createRequire(import.meta.url);
 const request = require('supertest');
+const Database = require('better-sqlite3');
 const { openDatabase } = require('../db');
 const { createApp } = require('../app');
 
 const cardType = { id: 't1', name: 'Gold', issuer: 'Amex', color: '#52525B', image: null };
 const card = { id: 'c1', name: 'Gold', issuer: 'Amex', last4: '1234', color: '#52525B', cardTypeId: 't1' };
-const offer = { id: 'o1', merchantName: 'Best Buy', description: 'Spend $100, get $20', terms: '', category: 'Shopping', expiryDate: '2030-01-31', url: 'https://example.com/o1', logo: null };
+const offer = { id: 'o1', merchantName: 'Best Buy', description: 'Spend $100, get $20', terms: '', category: 'Shopping', expiryDate: '2099-01-31', url: 'https://example.com/o1', logo: null };
 const tracked = { id: 'x1', offerId: 'o1', cardId: 'c1', status: 'Added', dateAdded: '2029-12-01T00:00:00.000Z' };
 const reward = { id: 'r1', cardTypeId: 't1', category: 'Dining', rewardValue: 4, rewardUnit: '%', description: '' };
 
@@ -318,7 +322,7 @@ describe('friendly failures and guards', () => {
         expect(body.error).toBe('trackedOffers[x9]: dateAdded must be a timestamp, as in 2026-01-31T00:00:00.000Z');
     });
 
-    it.each([0, -1, '5'])('rejects a reward value of %p', async (rewardValue) => {
+    it.each([0, -1, '5'])('rejects a reward value of %j', async (rewardValue) => {
         await seed();
         const { body } = await api.put('/api/rewards/r1').send({ rewardValue }).expect(400);
         expect(body.error).toBe('rewards[r1]: rewardValue must be a positive number');
@@ -336,38 +340,75 @@ describe('friendly failures and guards', () => {
             logged.mockRestore();
         }
     });
+});
 
-    it('copies the database before an import, so a mistake is recoverable', async () => {
-        const fs = require('node:fs');
-        const { mkdtempSync } = require('node:fs');
-        const { tmpdir } = require('node:os');
-        const { join } = require('node:path');
-        const dir = mkdtempSync(join(tmpdir(), 'ccmot-'));
-        const dbPath = join(dir, 'db.sqlite');
-        const fileApi = request(createApp(openDatabase(dbPath), { logRequests: false }));
+describe('allowed origins', () => {
+    const allowed = 'http://localhost:5173';
+    const originFor = async (origin) => {
+        const app = createApp(openDatabase(':memory:'), { allowedOrigins: [allowed], logRequests: false });
+        const { headers } = await request(app).get('/api/initial-data').set('Origin', origin).expect(200);
+        return headers['access-control-allow-origin'];
+    };
 
-        await fileApi.post('/api/import').send(backup()).expect(200);
-        await fileApi.post('/api/import').send(backup()).expect(200);
+    // The API has no authentication, so this header is what keeps other sites from reading it.
+    it('lets the app read answers and no other site', async () => {
+        expect(await originFor(allowed)).toBe(allowed);
+        expect(await originFor('https://evil.example')).toBeUndefined();
+    });
+});
 
-        expect(fs.existsSync(join(dir, 'db.sqlite.pre-import.bak'))).toBe(true);
+describe('an import into a database file', () => {
+    let dir;
+    let dbPath;
+    let db;
+    let fileApi;
+
+    beforeEach(() => {
+        dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccmot-api-'));
+        dbPath = path.join(dir, 'db.sqlite');
+        db = openDatabase(dbPath);
+        fileApi = request(createApp(db, { logRequests: false }));
+        vi.spyOn(console, 'error').mockImplementation(() => {});
     });
 
-    it('names why an import could not back up the database', async () => {
-        const fs = require('node:fs');
-        const { mkdtempSync } = require('node:fs');
-        const { tmpdir } = require('node:os');
-        const { join } = require('node:path');
-        const dir = mkdtempSync(join(tmpdir(), 'ccmot-'));
-        const dbPath = join(dir, 'db.sqlite');
-        const fileApi = request(createApp(openDatabase(dbPath), { logRequests: false }));
+    afterEach(() => {
+        vi.restoreAllMocks();
+        db.close();
+        fs.rmSync(dir, { recursive: true, force: true });
+    });
+
+    it('names why it could not back up the database', async () => {
         fs.mkdirSync(`${dbPath}.pre-import.bak`);
-        const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+        const { body } = await fileApi.post('/api/import').send(backup()).expect(500);
+
+        expect(body.error).toContain('Could not write the pre-import backup');
+    });
+
+    it('is cancelled while another connection keeps the backup from being complete', async () => {
+        await fileApi.post('/api/import').send(backup()).expect(200);
+        const before = (await fileApi.get('/api/initial-data').expect(200)).body;
+        const recoveryCopy = fs.readFileSync(`${dbPath}.pre-import.bak`);
+        db.pragma('busy_timeout = 0'); // the default waits 5s before it gives up
+        const reader = new Database(dbPath);
         try {
-            const { body } = await fileApi.post('/api/import').send(backup()).expect(500);
-            expect(body.error).toContain('Could not write the pre-import backup');
+            reader.exec('BEGIN');
+            reader.prepare('SELECT COUNT(*) FROM cards').get();
+
+            const { body } = await fileApi.post('/api/import').send({ ...backup(), offers: [], trackedOffers: [] }).expect(500);
+
+            expect(body.error).toContain('Could not checkpoint the database');
         } finally {
-            logged.mockRestore();
+            reader.close();
         }
+        expect((await fileApi.get('/api/initial-data').expect(200)).body).toEqual(before);
+        expect(fs.readFileSync(`${dbPath}.pre-import.bak`).equals(recoveryCopy)).toBe(true);
+    });
+
+    it('leaves no unfinished copy behind when it is rejected', async () => {
+        await fileApi.post('/api/import').send({ ...backup(), offers: [{ ...offer, merchantName: null }] }).expect(400);
+
+        expect(fs.readdirSync(dir).filter(name => name.includes('.bak'))).toEqual([]);
     });
 });
 
@@ -416,6 +457,15 @@ describe('import', () => {
 
         const data = await initialData();
         expect(data.offers).toEqual([]);
+        expect(data.cards).toHaveLength(1);
+    });
+
+    it('empties a table the payload leaves out', async () => {
+        await seed();
+        await api.post('/api/import').send({ ...backup(), offers: undefined, trackedOffers: undefined }).expect(200);
+
+        const data = await initialData();
+        expect([data.offers, data.trackedOffers]).toEqual([[], []]);
         expect(data.cards).toHaveLength(1);
     });
 
@@ -481,6 +531,20 @@ describe('an offer past its expiry date', () => {
         api.post('/api/import').send({
             ...backup(), cards: [card, secondCard], offers: [offer, expiredOffer], trackedOffers: [tracked, expiredTracked],
         }).expect(200);
+
+    it('still takes a new card on its last day, by the local clock', async () => {
+        vi.useFakeTimers({ toFake: ['Date'], now: new Date(2030, 0, 31, 23, 30) });
+        try {
+            await api.post('/api/import').send({ ...backup(), offers: [{ ...offer, expiryDate: '2030-01-31' }], trackedOffers: [] }).expect(200);
+            await api.post('/api/tracked-offers').send(tracked).expect(200);
+            await api.delete('/api/tracked-offers/x1').expect(200);
+
+            vi.setSystemTime(new Date(2030, 1, 1, 0, 30));
+            await api.post('/api/tracked-offers').send(tracked).expect(400);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
 
     it('refuses a new tracked offer through POST', async () => {
         await seedExpired();
